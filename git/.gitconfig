@@ -1,0 +1,9 @@
+[user]
+	name = Farhan Khan
+	email = 110782540+fkhan313@users.noreply.github.com
+
+[init]
+	defaultBranch = main
+
+[core]
+	excludesfile = ~/.gitignore_global

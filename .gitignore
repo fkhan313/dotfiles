@@ -1,0 +1,20 @@
+# Backups
+*.bak
+*.backup
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# keys and certificates
+*.pem
+*.key
+
+# PowerShell history
+ConsoleHost_history.txt
+
+# Operating system
+.DS_Store
+Thumbs.db
+Desktop.ini
