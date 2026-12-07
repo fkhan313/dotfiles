@@ -1,3 +1,7 @@
+# ============================================================
+# PowerShell Profile
+# ============================================================
+
 # ---------- Prompt (Oh My Posh) ----------
 if (Get-Command oh-my-posh -ErrorAction SilentlyContinue) {
     $theme = Join-Path $HOME 'devprompt.omp.json'
@@ -120,6 +124,90 @@ if (Get-Module PSReadLine -ListAvailable) {
     catch {}
 }
 
+# ---------- FZF: fuzzy finder ----------
+if (Get-Command fzf -ErrorAction SilentlyContinue) {
+
+    # Use fd for faster file searching, if available
+    if (Get-Command fd -ErrorAction SilentlyContinue) {
+        $env:FZF_DEFAULT_COMMAND = 'fd --type f --hidden --exclude .git'
+    }
+
+    # FZF appearance: Tokyo Night
+    $env:FZF_DEFAULT_OPTS = @(
+        '--height=60%'
+        '--layout=reverse'
+        '--border=rounded'
+        '--info=inline'
+        '--pointer=❯'
+        '--marker=✓'
+        '--color=fg:#c0caf5,bg:#1a1b26'
+        '--color=hl:#7aa2f7,fg+:#c0caf5,bg+:#283457'
+        '--color=hl+:#7dcfff,info:#565f89,marker:#9ece6a'
+        '--color=prompt:#7aa2f7,spinner:#bb9af7,pointer:#7dcfff'
+        '--color=header:#565f89,border:#414868'
+    ) -join ' '
+
+    # PowerShell integration
+    if (
+        (Get-Module PSFzf -ListAvailable) -and
+        (Get-Module PSReadLine)
+    ) {
+        Import-Module PSFzf -ErrorAction SilentlyContinue
+
+        if (Get-Command Set-PsFzfOption -ErrorAction SilentlyContinue) {
+            Set-PsFzfOption `
+                -PSReadlineChordProvider 'Ctrl+t' `
+                -PSReadlineChordReverseHistory 'Ctrl+r'
+        }
+    }
+}
+
+# ---------- Yazi: terminal file manager ----------
+if (Get-Command yazi -ErrorAction SilentlyContinue) {
+
+    # Git for Windows file utility (MIME type detection)
+    if (
+        -not $env:YAZI_FILE_ONE -or
+        -not (Test-Path -LiteralPath $env:YAZI_FILE_ONE -PathType Leaf)
+    ) {
+        $fileOne = Join-Path $env:ProgramFiles 'Git\usr\bin\file.exe'
+
+        if (Test-Path -LiteralPath $fileOne -PathType Leaf) {
+            $env:YAZI_FILE_ONE = $fileOne
+        }
+    }
+
+    # Launch Yazi and update PowerShell's working directory
+    function y {
+        $tmp = (New-TemporaryFile).FullName
+
+        try {
+            yazi.exe @args "--cwd-file=$tmp"
+
+            $cwd = Get-Content -LiteralPath $tmp `
+                -Encoding UTF8 -ErrorAction SilentlyContinue |
+                Select-Object -First 1
+
+            if (
+                $cwd -and
+                $cwd -ne $PWD.Path -and
+                (Test-Path -LiteralPath $cwd -PathType Container)
+            ) {
+                Set-Location -LiteralPath $cwd
+            }
+        }
+        finally {
+            Remove-Item -LiteralPath $tmp `
+                -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
+# ---------- Zoxide: intelligent directory navigation ----------
+if (Get-Command zoxide -ErrorAction SilentlyContinue) {
+    Invoke-Expression (& { (zoxide init powershell | Out-String) })
+}
+
 # ---------- $PSStyle output colors (PowerShell 7.2+) ----------
 if ($PSVersionTable.PSVersion -ge [version]'7.2') {
     $PSStyle.Formatting.TableHeader = Get-AnsiFg $script:TokyoNight.Cyan
@@ -144,9 +232,9 @@ function ol {
             $_ -match '(?i)^(?<name>\S+)\s+(?<id>[0-9a-f]+)\s+(?<size>\d+(?:\.\d+)?\s+[KMGT]?i?B)\s+(?<modified>.+)$'
         ) {
             Write-Host (
-                (Paint $script:TokyoNight.Cyan $Matches['name'])      + "  " +
-                (Paint $script:TokyoNight.Teal $Matches['id'])       + "  " +
-                (Paint $script:TokyoNight.Orange $Matches['size'])   + "  " +
+                (Paint $script:TokyoNight.Cyan $Matches['name'])    + "  " +
+                (Paint $script:TokyoNight.Teal $Matches['id'])      + "  " +
+                (Paint $script:TokyoNight.Orange $Matches['size'])  + "  " +
                 (Paint $script:TokyoNight.Comment $Matches['modified'])
             )
         }
@@ -157,20 +245,24 @@ function ol {
 }
 
 # ---------- Shared highlighter ----------
+# Highlight standalone numbers while excluding dates,
+# times, versions, IP addresses, hashes, percentages,
+# and three-digit integers such as HTTP status codes.
+
 $script:HighlightPattern = '(?ix)
     (?<error>\b(error|failed|fatal|exception)\b) |
     (?<warn>\bwarn(?:ing)?\b) |
     (?<ok>\b(success|done|ok|passed)\b) |
     (?<num>
-        \b
-        (?!\d{4}-\d{2}-\d{2})
-        (?!\d{2}:\d{2}:\d{2})
-        (?!\d+\.\d+\.\d+)
-        (?![0-9a-f]{6,})
-        (?!\d+\.\d+\.\d+\.\d+)
-        (?!\d{3}\b)
-        (?!\d+%)
-        \d+(?:\.\d+)?
+        (?<![\w.:\-/])
+        (?!-?\d{4}-\d{2}-\d{2})
+        (?!-?\d{2}:\d{2}:\d{2})
+        (?!-?\d+\.\d+\.\d+)
+        (?!-?[0-9a-f]{6,})
+        (?!-?\d{3}(?![\d.]))
+        (?!-?\d+(?:\.\d+)?%)
+        -?\d+(?:\.\d+)?
+        (?![\w.:%\-/])
     )
 '
 
@@ -199,6 +291,12 @@ function Format-Highlight {
         [AllowEmptyString()]
         [string]$Text
     )
+
+    # Preserve output that already contains ANSI escape sequences
+    # to avoid corrupting existing terminal formatting.
+    if ($Text.Contains([string]$script:Esc)) {
+        return $Text
+    }
 
     [regex]::Replace(
         $Text,

@@ -37,7 +37,6 @@
         {
           "PackageIdentifier": "voidtools.Everything"
         },
-        
         {
           "PackageIdentifier": "Zoom.Zoom"
         },
@@ -73,6 +72,24 @@
         },
         {
           "PackageIdentifier": "DuckDuckGo.DesktopBrowser"
+        },
+        {
+          "PackageIdentifier": "junegunn.fzf"
+        },
+        {
+          "PackageIdentifier": "sxyazi.yazi"
+        },
+        {
+          "PackageIdentifier": "ajeetdsouza.zoxide"
+        },
+        {
+          "PackageIdentifier": "sharkdp.fd"
+        },
+        {
+          "PackageIdentifier": "BurntSushi.ripgrep.MSVC"
+        },
+        {
+          "PackageIdentifier": "wez.wezterm"
         }
       ],
       "SourceDetails": {

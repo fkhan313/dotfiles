@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Sets up the PowerShell 7 + Oh My Posh + Windows Terminal look on a new PC.
+    Sets up the PowerShell 7 + Oh My Posh + Windows Terminal + WezTerm environment on a new PC.
 
 .USAGE
     Open any PowerShell window in this folder and run:
@@ -43,19 +43,30 @@ foreach ($id in $apps) {
 }
 Update-SessionPath
 
-# ---------- 2. Font ----------
-Write-Host "==> Installing Meslo Nerd Font" -ForegroundColor Cyan
-try { oh-my-posh font install Meslo }
-catch { Write-Warning "Font install failed. Run 'oh-my-posh font install Meslo' manually after reopening the terminal." }
+# ---------- 2. Fonts ----------
+# Meslo is used by Windows Terminal, JetBrainsMono by WezTerm.
+Write-Host "==> Installing Nerd Fonts (Meslo, JetBrainsMono)" -ForegroundColor Cyan
+foreach ($font in 'Meslo', 'JetBrainsMono') {
+    try {
+        oh-my-posh font install $font
+        if ($LASTEXITCODE -ne 0) { throw "exit code $LASTEXITCODE" }
+    }
+    catch {
+        Write-Warning "Font '$font' failed to install. Run 'oh-my-posh font install $font' manually after reopening the terminal."
+    }
+}
 
-# ---------- 3. Terminal-Icons module (installed for PowerShell 7) ----------
-Write-Host "==> Installing Terminal-Icons for PowerShell 7" -ForegroundColor Cyan
+# ---------- 3. PowerShell modules (installed for PowerShell 7) ----------
+Write-Host "==> Installing Terminal-Icons and PSFzf for PowerShell 7" -ForegroundColor Cyan
 $pwsh = (Get-Command pwsh -ErrorAction SilentlyContinue).Source
 if (-not $pwsh) { $pwsh = Join-Path $env:ProgramFiles 'PowerShell\7\pwsh.exe' }
 if (Test-Path $pwsh) {
-    & $pwsh -NoProfile -Command "Install-Module Terminal-Icons -Scope CurrentUser -Force"
+    foreach ($module in 'Terminal-Icons', 'PSFzf') {
+        Write-Host "    $module"
+        & $pwsh -NoProfile -Command "Install-Module $module -Scope CurrentUser -Force"
+    }
 } else {
-    Write-Warning "pwsh not found. Open PowerShell 7 and run: Install-Module Terminal-Icons -Scope CurrentUser"
+    Write-Warning "pwsh not found. Open PowerShell 7 and run: Install-Module Terminal-Icons, PSFzf -Scope CurrentUser"
 }
 
 # ---------- 4. Theme + profile ----------
@@ -77,7 +88,11 @@ Write-Host "==> Copying Git config and global gitignore" -ForegroundColor Cyan
 Copy-WithBackup "$repo\git\.gitconfig" (Join-Path $HOME '.gitconfig')
 Copy-WithBackup "$repo\git\.gitignore_global" (Join-Path $HOME '.gitignore_global')
 
-# ---------- 7. Apps from apps.json ----------
+# ---------- 7. WezTerm config ----------
+Write-Host "==> Copying WezTerm config" -ForegroundColor Cyan
+Copy-WithBackup "$repo\wezterm\.wezterm.lua" (Join-Path $HOME '.wezterm.lua')
+
+# ---------- 8. Apps from apps.json ----------
 $appsFile = Join-Path $repo 'apps.json'
 if ($SkipApps) {
     Write-Host "==> Skipping apps (-SkipApps)" -ForegroundColor Yellow
@@ -90,7 +105,7 @@ else {
     Write-Warning "apps.json not found, skipping app install."
 }
 
-# ---------- 8. Execution policy ----------
+# ---------- 9. Execution policy ----------
 Write-Host "==> Allowing local profile scripts to run" -ForegroundColor Cyan
 Set-ExecutionPolicy -Scope CurrentUser RemoteSigned -Force
 
