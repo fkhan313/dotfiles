@@ -77,6 +77,9 @@
           "PackageIdentifier": "junegunn.fzf"
         },
         {
+          "PackageIdentifier": "oschwartz10612.Poppler"
+        },
+        {
           "PackageIdentifier": "sxyazi.yazi"
         },
         {
