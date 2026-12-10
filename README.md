@@ -78,9 +78,9 @@ The raw export also includes Windows runtimes (VC++ Redistributables, WindowsApp
 
 After the first run:
 
-- **Command-line tools:** `apps.json` includes fzf, fd, ripgrep, zoxide, Yazi, Neovim and WezTerm. The profile only activates each one if it's installed, so a missing tool won't cause errors. Open a **new** terminal so the new PATH entries are picked up.
+- **Command-line tools:** `apps.json` includes fzf, fd, ripgrep, zoxide, Yazi, Poppler (`pdftoppm`), Neovim and WezTerm. The profile only activates each one if it's installed, so a missing tool won't cause errors. Open a **new** terminal so the new PATH entries are picked up.
 - **zoxide:** it starts empty and learns the folders you visit. Use `cd` normally for a while, then `z <part-of-name>` to jump (`zi` for an interactive picker).
-- **Yazi:** type `y` to open it. When you quit, PowerShell changes to the folder you were browsing. Yazi uses `file.exe` from Git for Windows, and the profile points to it automatically.
+- **Yazi:** type `y` to open it. When you quit, PowerShell changes to the folder you were browsing. Yazi uses `file.exe` from Git for Windows, and the profile points to it automatically. PDF previews in Yazi use `pdftoppm` from Poppler. If PDFs don't preview, check that `Get-Command pdftoppm` finds it in a new terminal.
 - **fzf / PSFzf:** `Ctrl+T` fuzzy-finds files, `Ctrl+R` fuzzy-searches history.
 - **Node:** NVM for Windows is installed but no Node version is. In a new terminal, run `nvm install lts` then `nvm use lts`. The Node segment in the prompt appears once Node is available.
 - **Docker Desktop:** needs WSL 2 and virtualization turned on in BIOS/UEFI. Restart and launch it once to finish setup.
