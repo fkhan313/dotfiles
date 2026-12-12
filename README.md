@@ -97,7 +97,7 @@ After the first run:
 
 ## Updating
 
-After changing a file on this PC, copy it back into the repo and commit:
+Before changing or copying files into the repository, run `git status` and `git pull --ff-only` from a clean checkout. After changing a file on this PC, copy it back into the repo and commit:
 
 ```powershell
 Copy-Item $PROFILE .\powershell\Microsoft.PowerShell_profile.ps1
@@ -147,13 +147,19 @@ wsl --install -d Ubuntu-24.04
 
 If you already have Ubuntu 24.04 or 26.04, keep it. For a new distribution, check `wsl --list --online` and choose the desired release. Finish the first-run username/password setup. Open the default distribution with `wsl --cd ~`, or choose its actual name in WezTerm Alt+L (for example, WSL: Ubuntu).
 
-Inside Ubuntu, copy or clone this repository into your Linux home directory, or navigate to the extracted Windows Downloads folder under `/mnt/c/Users/<username>/Downloads/`. The installer resolves paths relative to itself; no permanent checkout is required. For a checkout in your Linux home:
+Inside Ubuntu, copy or clone this repository into your Linux home directory, or navigate to the extracted Windows Downloads folder under `/mnt/c/Users/<username>/Downloads/`. The installer resolves paths relative to itself; no permanent checkout is required. For a fresh checkout in your Linux home (skip cloning if the repository is already present):
 
 ```bash
+sudo apt update
+sudo apt install -y git
+cd ~
+git clone https://github.com/fkhan313/dotfiles.git
 cd ~/dotfiles
-bash install-wsl.sh
+bash install-wsl.sh --dev
 zsh
 ```
+
+Omit `--dev` if Node.js and NVM are not needed.
 
 To make Zsh permanent, run `chsh -s "$(command -v zsh)"`, exit the shell and open a new WSL tab. To revert, run `chsh -s /bin/bash`. You can try Zsh without changing the default. WezTerm uses native WSL domains; choose a WSL entry from Alt+L to launch in the Linux home directory. Ctrl+V remains paste, not Zsh quoted-insert.
 
@@ -169,14 +175,118 @@ To make Zsh permanent, run `chsh -s "$(command -v zsh)"`, exit the shell and ope
 
 The prompt and fzf use Tokyo Night colors. WezTerm uses Catppuccin Mocha and JetBrainsMono Nerd Font Mono. Linux memory statistics refer to WSL, not the entire Windows host. Zsh predictions are inline (not PSReadLine ListView); syntax highlighting and completion are approximate equivalents. Native Linux `file` and `pdftoppm` replace Windows executables. `ll` lists hidden files with icons, `y` changes directories on exit, `z`/`zi` use zoxide, `hl`/`hlm` color piped output, `ol` colors Ollama models (native CLI or Windows executable fallback). Ctrl+T and Ctrl+R are fzf file/history search; use the distribution's fzf integration or a newer fzf release if needed. WezTerm splits and new tabs use the current pane domain. Open WSL from Alt+L, not by typing `wsl.exe` into a PowerShell pane, to keep subsequent splits in Linux. Windows shell launch entries explicitly use the Windows default domain.
 
+### Post-installation: WSL development environment
+
+Complete these steps after running the WSL installer and configuring Zsh. They are manual integration steps; neither installer configures VS Code extensions or Docker Desktop integration.
+
+#### WezTerm — native WSL integration
+
+If the installed Windows WezTerm configuration is older than the repository version, open Windows PowerShell in the Windows dotfiles repository and update it:
+
+```powershell
+Copy-Item "$HOME\.wezterm.lua" "$HOME\.wezterm.lua.$(Get-Date -Format yyyyMMdd-HHmmss).bak"
+Copy-Item .\wezterm\.wezterm.lua "$HOME\.wezterm.lua" -Force
+```
+
+The first command assumes an existing configuration; skip it if the file does not exist. Alternatively, use the Windows installer with `-ConfigOnly` to refresh all managed Windows configuration files.
+
+Close and reopen WezTerm, press Alt+L, and choose the native WSL entry (for example, `WSL: Ubuntu`). Run `pwd` inside Ubuntu; the expected starting directory is your Linux home (`/home/<username>`). Test your new-tab and split-pane shortcuts from that WSL tab; new panes should remain in Ubuntu and normally inherit the current Linux directory. Launching `wsl.exe` inside a PowerShell pane does not provide the same native-domain behavior.
+
+#### Linux project directory
+
+Keep projects that use Linux Git, Node.js, Playwright or Linux containers in Ubuntu's native filesystem rather than `/mnt/c`. This generally improves file I/O and file-watcher performance and provides native Linux permissions.
+
+Inside Ubuntu:
+
+```bash
+mkdir -p ~/projects
+cd ~/projects
+pwd
+```
+
+Clone or create project repositories here. To open the current Linux directory in Windows File Explorer, run `explorer.exe .`, or browse `\\wsl.localhost\Ubuntu\home\<username>\projects` (substitute the actual distribution and username). Avoid editing Linux files through the distribution's underlying virtual disk or AppData storage.
+
+#### VS Code — WSL integration
+
+Keep VS Code installed on Windows; a separate Linux desktop installation is not needed.
+
+1. Open Windows VS Code, press Ctrl+Shift+X and install **WSL** by Microsoft, or run the following in Windows PowerShell:
+
+   ```powershell
+   code --install-extension ms-vscode-remote.remote-wsl
+   ```
+
+2. Open Ubuntu and launch a Linux project:
+
+   ```bash
+   cd ~/projects
+   code .
+   ```
+
+   On the first connection, VS Code automatically installs its server inside Ubuntu. For an individual project, run `code .` from that project's directory instead.
+
+3. Verify that the remote indicator at the bottom-left of VS Code displays `WSL: Ubuntu` (or your actual distribution name).
+4. Open the integrated terminal and verify the Linux environment:
+
+   ```bash
+   pwd
+   echo "$SHELL"
+   ps -p $$ -o comm=
+   node --version
+   git --version
+   ```
+
+   The project path should be under `/home/<username>/projects`, the shell should be Zsh if configured as the default, and Node should be available if the installer was run with `--dev`.
+5. In the Extensions panel, use **Install in WSL: Ubuntu** for development extensions as needed. Examples include Playwright Test for VSCode, ESLint, Prettier, GitHub Copilot, GitLens, Python, Container Tools, YAML and Extension Pack for Java. UI-only extensions generally stay on Windows.
+
+To match the WezTerm terminal font and shell, open the Command Palette (Ctrl+Shift+P) in the WSL-connected window and choose **Preferences: Open Remote Settings (JSON)**. Merge these optional settings into the existing JSON object:
+
+```json
+{
+    "terminal.integrated.fontFamily": "JetBrainsMono Nerd Font Mono",
+    "terminal.integrated.fontSize": 14,
+    "terminal.integrated.defaultProfile.linux": "zsh",
+    "terminal.integrated.cursorBlinking": true
+}
+```
+
+The Windows Nerd Font must already be installed. Zsh and Oh My Posh provide the prompt; VS Code's theme controls the terminal background and palette. To return to a Windows workspace, choose **WSL: Close Remote Connection** from the Command Palette (or **File → Close Remote Connection**).
+
+Official documentation: [Developing in WSL](https://code.visualstudio.com/docs/remote/wsl).
+
+#### Docker Desktop — enable WSL 2 integration
+
+Docker Desktop runs on Windows and provides Docker access inside Ubuntu through WSL integration. Installing Docker Desktop on Windows alone does not guarantee that integration is enabled for the desired distribution.
+
+1. Launch Docker Desktop on Windows.
+2. Open **Settings → General**.
+3. Enable **Use the WSL 2 based engine**, if the option is available.
+4. Navigate to **Settings → Resources → WSL Integration**.
+5. Enable **Integration with my default WSL distro** if Ubuntu is the default distribution, or explicitly enable the toggle for the Ubuntu distribution you want to use.
+6. Select **Apply & Restart** (or **Apply**, if shown). If WSL Integration is not visible, check that Docker Desktop is in Linux containers mode.
+
+With Docker Desktop running, open Ubuntu and verify both the CLI and the engine connection:
+
+```bash
+docker --version
+docker compose version
+docker info
+docker ps
+docker run --rm hello-world
+```
+
+The final command pulls and runs a small test image; `Hello from Docker!` confirms that Docker can run containers. Internet access is needed if the image is not cached.
+
+Do not install a separate Docker Engine inside Ubuntu when using Docker Desktop integration. Keep Docker-based Linux projects under `~/projects`. After reinstalling Ubuntu or adding a distribution, check its integration toggle again. If `docker` is missing or cannot connect to the engine, verify that Docker Desktop is running and integration is enabled for the correct distribution, then reopen Ubuntu.
+
+Official documentation: [Docker Desktop WSL 2 integration](https://docs.docker.com/desktop/features/wsl/).
+
 ### Development tools (optional, install separately)
 
-- Docker Desktop: enable Settings → Resources → WSL Integration for Ubuntu. Do not install a second daemon unless you intentionally want one.
 - Ollama: keep your Windows service and models; `ollama.exe list` can work via WSL interoperability if the executable is on PATH. Native Linux installation is optional (https://ollama.com/download/linux).
 - k6: use the official Ubuntu installation instructions at https://grafana.com/docs/k6/latest/set-up/install-k6/.
 - GitHub Copilot CLI: follow https://docs.github.com/en/copilot/how-tos/set-up/install-copilot-cli and authenticate separately. Do not copy credentials into this repo.
 - Playwright: after Node is installed, run `npm ci` and `npx playwright install --with-deps` inside your project. Keep projects under `~/projects`, not `/mnt/c`, when working primarily in Linux.
-- VS Code: install the WSL extension on Windows and run `code .` in the Linux project directory.
 - Postman Desktop stays on Windows; Linux Postman CLI is optional: https://learning.postman.com/docs/postman-cli/postman-cli-installation/.
 
 ### Verify
@@ -190,6 +300,18 @@ fastfetch
 ```
 
 Try Ctrl+T, Ctrl+R, and `y` (quit with `q` and check `pwd`). The WSL installer is separate from `install.ps1`; do not rerun the Windows installer just to set up Linux.
+
+### Post-installation checklist
+
+- [ ] Ubuntu is running on WSL 2 (`wsl --list --verbose` from Windows).
+- [ ] WSL installer completed; required tools are available and any optional missing tools are understood.
+- [ ] Zsh is the default shell and Oh My Posh, icons and custom commands work.
+- [ ] WezTerm launches a native WSL tab in the Linux home; splits and new tabs stay in Linux.
+- [ ] Linux projects directory (`~/projects`) exists.
+- [ ] VS Code WSL extension is installed and a Linux project opens with the WSL remote indicator.
+- [ ] Required VS Code development extensions are installed in WSL; terminal font and shell are configured if desired.
+- [ ] Docker Desktop uses the WSL 2 engine and integration is enabled for Ubuntu, if Docker is needed.
+- [ ] `docker compose version`, `docker ps` and the `hello-world` container succeed, if Docker is needed.
 
 ### Updating an existing setup
 
