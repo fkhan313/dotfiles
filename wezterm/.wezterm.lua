@@ -17,28 +17,42 @@ config.launch_menu = {
     {
         label = 'PowerShell 7',
         args = { 'pwsh.exe', '-NoLogo' },
+        domain = 'DefaultDomain',
     },
     {
         label = 'Windows PowerShell 5.1',
         args = { 'powershell.exe', '-NoLogo' },
+        domain = 'DefaultDomain',
     },
     {
         label = 'Command Prompt',
         args = { 'cmd.exe' },
+        domain = 'DefaultDomain',
     },
     {
         label = 'Git Bash',
+        domain = 'DefaultDomain',
         args = {
             'C:\\Program Files\\Git\\bin\\bash.exe',
             '--login',
             '-i',
         },
     },
-    {
-        label = 'WSL',
-        args = { 'wsl.exe' },
-    },
 }
+
+-- Discover installed distributions; Docker's internal distros are not shells.
+config.wsl_domains = {}
+for _, dom in ipairs(wezterm.default_wsl_domains()) do
+    if not dom.distribution:match('^docker%-desktop') then
+        dom.default_cwd = '~'
+        table.insert(config.wsl_domains, dom)
+        table.insert(config.launch_menu, {
+            label = 'WSL: ' .. dom.distribution,
+            domain = { DomainName = dom.name },
+            cwd = '~',
+        })
+    end
+end
 
 -- ==================================================
 -- Appearance
@@ -228,6 +242,7 @@ config.keys = {
         action = act.SplitPane {
             direction = 'Right',
             size = { Percent = 30 },
+            command = { domain = 'CurrentPaneDomain' },
         },
     },
 
@@ -238,6 +253,7 @@ config.keys = {
         action = act.SplitPane {
             direction = 'Down',
             size = { Percent = 30 },
+            command = { domain = 'CurrentPaneDomain' },
         },
     },
 
