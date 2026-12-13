@@ -30,11 +30,11 @@
         "defaults": {
             "colorScheme": "Catppuccin Mocha",
             "font": {
-                "face": "JetBrainsMono Nerd Font Mono",
+                "face": "MesloLGL Nerd Font",
                 "size": 14
             },
             "opacity": 95,
-            "useAcrylic": false
+            "useAcrylic": true
         },
         "list": [
             {
