@@ -33,8 +33,8 @@
                 "face": "MesloLGL Nerd Font",
                 "size": 14
             },
-            "opacity": 95,
-            "useAcrylic": true
+            "opacity": 100,
+            "useAcrylic": false
         },
         "list": [
             {
@@ -96,7 +96,7 @@
         },
         {
             "name": "Catppuccin Mocha",
-            "background": "#1E1E2E",
+            "background": "#1F1F1F",
             "foreground": "#CDD6F4",
             "cursorColor": "#F5E0DC",
             "selectionBackground": "#585B70",
