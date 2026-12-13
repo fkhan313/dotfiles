@@ -17,21 +17,21 @@ config.launch_menu = {
     {
         label = 'PowerShell 7',
         args = { 'pwsh.exe', '-NoLogo' },
-        domain = 'DefaultDomain',
+        domain = { DomainName = 'local' },
     },
     {
         label = 'Windows PowerShell 5.1',
         args = { 'powershell.exe', '-NoLogo' },
-        domain = 'DefaultDomain',
+        domain = { DomainName = 'local' },
     },
     {
         label = 'Command Prompt',
         args = { 'cmd.exe' },
-        domain = 'DefaultDomain',
+        domain = { DomainName = 'local' },
     },
     {
         label = 'Git Bash',
-        domain = 'DefaultDomain',
+        domain = { DomainName = 'local' },
         args = {
             'C:\\Program Files\\Git\\bin\\bash.exe',
             '--login',
@@ -392,5 +392,17 @@ config.mouse_bindings = {
         action = act.PasteFrom 'Clipboard',
     },
 }
+
+-- Prefer Ubuntu WSL when available; otherwise use Windows.
+config.default_domain = 'local'
+
+for _, dom in ipairs(config.wsl_domains or {}) do
+    if dom.distribution == 'Ubuntu'
+        or dom.distribution:match('^Ubuntu%-') then
+        config.default_domain = dom.name
+        break
+    end
+end
+
 
 return config
