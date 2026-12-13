@@ -59,11 +59,12 @@ end
 -- ==================================================
 
 config.color_scheme = 'Catppuccin Mocha'
-config.font = wezterm.font('JetBrainsMono Nerd Font Mono')
+config.font = wezterm.font('MesloLGL Nerd Font')
 config.font_size = 14.0
 config.line_height = 1.15
 
 config.window_background_opacity = 0.95
+config.win32_system_backdrop = 'Acrylic'
 
 config.window_padding = {
     left = 10,
