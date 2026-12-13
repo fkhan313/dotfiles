@@ -61,10 +61,45 @@ fi
 # Syntax highlighting must load after other interactive plugins.
 if [[ -r /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh ]]; then
     source /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
+
+    # Default text
+    ZSH_HIGHLIGHT_STYLES[default]='fg=#c0caf5'
+    ZSH_HIGHLIGHT_STYLES[path]='fg=#c0caf5'
+    ZSH_HIGHLIGHT_STYLES[path_prefix]='fg=#c0caf5'
+
+    # Commands
     ZSH_HIGHLIGHT_STYLES[command]='fg=#7dcfff'
     ZSH_HIGHLIGHT_STYLES[builtin]='fg=#7dcfff'
+    ZSH_HIGHLIGHT_STYLES[alias]='fg=#7dcfff'
+    ZSH_HIGHLIGHT_STYLES[suffix-alias]='fg=#7dcfff'
+    ZSH_HIGHLIGHT_STYLES[global-alias]='fg=#7dcfff'
+    ZSH_HIGHLIGHT_STYLES[function]='fg=#7dcfff'
+    ZSH_HIGHLIGHT_STYLES[hashed-command]='fg=#7dcfff'
+    ZSH_HIGHLIGHT_STYLES[precommand]='fg=#7dcfff'
+
+    # Command-line options
+    ZSH_HIGHLIGHT_STYLES[single-hyphen-option]='fg=#2ac3de'
+    ZSH_HIGHLIGHT_STYLES[double-hyphen-option]='fg=#2ac3de'
+
+    # Quoted strings
     ZSH_HIGHLIGHT_STYLES[single-quoted-argument]='fg=#9ece6a'
     ZSH_HIGHLIGHT_STYLES[double-quoted-argument]='fg=#9ece6a'
+    ZSH_HIGHLIGHT_STYLES[dollar-quoted-argument]='fg=#9ece6a'
+
+    # Assignments and quoted variable expansions
+    ZSH_HIGHLIGHT_STYLES[assign]='fg=#e0af68'
+    ZSH_HIGHLIGHT_STYLES[dollar-double-quoted-argument]='fg=#e0af68'
+
+    # Operators and separators
+    ZSH_HIGHLIGHT_STYLES[commandseparator]='fg=#bb9af7'
+    ZSH_HIGHLIGHT_STYLES[redirection]='fg=#bb9af7'
+    ZSH_HIGHLIGHT_STYLES[globbing]='fg=#bb9af7'
+    ZSH_HIGHLIGHT_STYLES[history-expansion]='fg=#bb9af7'
+
+    # Keywords and invalid commands
+    ZSH_HIGHLIGHT_STYLES[reserved-word]='fg=#f7768e'
     ZSH_HIGHLIGHT_STYLES[unknown-token]='fg=#f7768e'
+
+    # Comments
     ZSH_HIGHLIGHT_STYLES[comment]='fg=#565f89'
 fi
