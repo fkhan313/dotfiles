@@ -79,17 +79,89 @@ config.enable_scroll_bar = false
 -- ==================================================
 
 config.enable_tab_bar = true
-config.use_fancy_tab_bar = true
+config.use_fancy_tab_bar = false
 config.hide_tab_bar_if_only_one_tab = false
 config.show_new_tab_button_in_tab_bar = true
+config.tab_bar_at_bottom = false
+config.tab_max_width = 24
 
-config.window_frame = {
-    font = wezterm.font({
-        family = 'JetBrainsMono Nerd Font Mono',
-        weight = 'Bold',
-    }),
-    font_size = 11.0,
+-- Powerline tabs using the terminal font and Catppuccin Mocha colors.
+local tab_colors = {
+    bar = '#11111b',
+    active_bg = '#89b4fa',
+    active_fg = '#11111b',
+    inactive_bg = '#313244',
+    inactive_fg = '#a6adc8',
+    hover_bg = '#45475a',
+    hover_fg = '#cdd6f4',
 }
+
+config.colors = {
+    tab_bar = {
+        background = tab_colors.bar,
+        active_tab = { bg_color = tab_colors.active_bg, fg_color = tab_colors.active_fg },
+        inactive_tab = { bg_color = tab_colors.inactive_bg, fg_color = tab_colors.inactive_fg },
+        inactive_tab_hover = { bg_color = tab_colors.hover_bg, fg_color = tab_colors.hover_fg },
+        new_tab = { bg_color = tab_colors.bar, fg_color = tab_colors.inactive_fg },
+        new_tab_hover = { bg_color = tab_colors.hover_bg, fg_color = tab_colors.hover_fg },
+    },
+}
+
+local function friendly_tab_title(tab)
+    if tab.tab_title and tab.tab_title ~= '' then
+        return tab.tab_title
+    end
+
+    local pane = tab.active_pane
+    local domain = pane.domain_name or ''
+    local distro = domain:match('^WSL:(.+)$')
+    if distro then
+        return '󰕈 ' .. (distro:match('^Ubuntu') and 'Ubuntu' or distro)
+    end
+
+    -- PaneInformation exposes a title, not a foreground-process method.
+    local title = pane.title or ''
+    local lower = title:lower()
+    if lower:find('pwsh', 1, true) or lower:find('powershell 7', 1, true) then
+        return ' PowerShell'
+    elseif lower:find('powershell', 1, true) then
+        return ' PowerShell'
+    elseif lower:find('cmd.exe', 1, true) or lower:find('command prompt', 1, true) then
+        return ' CMD'
+    elseif lower:find('bash', 1, true) or lower:find('mingw', 1, true) then
+        return ' Bash'
+    end
+    return title ~= '' and title or 'Terminal'
+end
+
+wezterm.on('format-tab-title', function(tab, tabs, panes, cfg, hover, max_width)
+    local bg, fg = tab_colors.inactive_bg, tab_colors.inactive_fg
+    if tab.is_active then
+        bg, fg = tab_colors.active_bg, tab_colors.active_fg
+    elseif hover then
+        bg, fg = tab_colors.hover_bg, tab_colors.hover_fg
+    end
+
+    local title = tostring(tab.tab_index + 1) .. ' ' .. friendly_tab_title(tab)
+    if max_width < 5 then
+        return wezterm.truncate_right(title, math.max(0, max_width))
+    end
+    title = wezterm.truncate_right(title, max_width - 4)
+
+    return {
+        { Background = { Color = tab_colors.bar } },
+        { Foreground = { Color = bg } },
+        { Text = '' },
+        { Background = { Color = bg } },
+        { Foreground = { Color = fg } },
+        { Attribute = { Intensity = tab.is_active and 'Bold' or 'Normal' } },
+        { Text = ' ' .. title .. ' ' },
+        { Attribute = { Intensity = 'Normal' } },
+        { Background = { Color = tab_colors.bar } },
+        { Foreground = { Color = bg } },
+        { Text = '' },
+    }
+end)
 
 -- ==================================================
 -- Status bar
