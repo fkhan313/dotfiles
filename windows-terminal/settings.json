@@ -66,7 +66,7 @@
                 "guid": "{3b086011-e521-527f-9f7e-83b67de76328}",
                 "hidden": false,
                 "name": "Ubuntu",
-                "source": "Microsoft.WSL"
+                "commandline": "wsl.exe -d Ubuntu --cd ~"
             }
         ]
     },
