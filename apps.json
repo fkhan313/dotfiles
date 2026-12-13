@@ -93,6 +93,9 @@
         },
         {
           "PackageIdentifier": "wez.wezterm"
+        },
+        {
+         "PackageIdentifier": "GitHub.cli"
         }
       ],
       "SourceDetails": {

@@ -20,3 +20,4 @@ jq
 ffmpeg
 p7zip-full
 imagemagick
+gh

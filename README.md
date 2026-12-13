@@ -308,6 +308,8 @@ Try Ctrl+T, Ctrl+R, and `y` (quit with `q` and check `pwd`). The WSL installer i
 - [ ] Zsh is the default shell and Oh My Posh, icons and custom commands work.
 - [ ] WezTerm launches a native WSL tab in the Linux home; splits and new tabs stay in Linux.
 - [ ] Linux projects directory (`~/projects`) exists.
+- [ ] GitHub CLI is installed (`gh --version`).
+- [ ] GitHub authentication is configured (`gh auth login`, `gh auth setup-git`) and verified (`gh auth status`).
 - [ ] VS Code WSL extension is installed and a Linux project opens with the WSL remote indicator.
 - [ ] Required VS Code development extensions are installed in WSL; terminal font and shell are configured if desired.
 - [ ] Docker Desktop uses the WSL 2 engine and integration is enabled for Ubuntu, if Docker is needed.
