@@ -56,6 +56,17 @@ if (( ! config_only )); then
         if curl -fsSL "https://github.com/fastfetch-cli/fastfetch/releases/latest/download/fastfetch-linux-$fastfetch_arch.deb" -o "$tmp/fastfetch.deb" && sudo apt-get install -y "$tmp/fastfetch.deb"; then :; else echo 'WARNING: Fastfetch install failed; see README.' >&2; fi
     fi
     if (( dev )); then
+        if ! command -v k6 >/dev/null; then
+            echo 'Installing Grafana k6...'
+            curl -fsSL https://dl.k6.io/key.gpg -o "$tmp/k6-key.asc"
+            gpg --dearmor -o "$tmp/k6.gpg" "$tmp/k6-key.asc"
+            sudo install -m 0644 "$tmp/k6.gpg" /usr/share/keyrings/k6-archive-keyring.gpg
+            echo 'deb [signed-by=/usr/share/keyrings/k6-archive-keyring.gpg] https://dl.k6.io/deb stable main' > "$tmp/k6.list"
+            sudo install -m 0644 "$tmp/k6.list" /etc/apt/sources.list.d/k6.list
+            sudo apt-get update
+            sudo apt-get install -y k6
+        fi
+
         # Pin the NVM installer; Node itself tracks the LTS line.
         if [[ ! -s "$HOME/.nvm/nvm.sh" ]]; then
             curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh -o "$tmp/nvm.sh"
@@ -95,7 +106,7 @@ for tool in "${optional_tools[@]}"; do
     if command -v "$tool" >/dev/null; then printf '  OK       %s\n' "$tool"; else printf '  OPTIONAL MISSING  %s\n' "$tool"; fi
 done
 if (( dev )); then
-    for tool in node npm; do
+    for tool in node npm k6; do
         if command -v "$tool" >/dev/null; then printf '  OK       %s\n' "$tool"; else printf '  MISSING  %s\n' "$tool"; missing=1; fi
     done
 fi

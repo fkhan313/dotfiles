@@ -3,6 +3,7 @@ git
 curl
 wget
 ca-certificates
+gnupg
 unzip
 build-essential
 fzf

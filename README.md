@@ -159,14 +159,14 @@ bash install-wsl.sh --dev
 zsh
 ```
 
-Omit `--dev` if Node.js and NVM are not needed.
+Omit `--dev` if you do not need Node.js, NVM or k6.
 
 To make Zsh permanent, run `chsh -s "$(command -v zsh)"`, exit the shell and open a new WSL tab. To revert, run `chsh -s /bin/bash`. You can try Zsh without changing the default. WezTerm uses native WSL domains; choose a WSL entry from Alt+L to launch in the Linux home directory. Ctrl+V remains paste, not Zsh quoted-insert.
 
 ### Installer options and scope
 
 - `bash install-wsl.sh`: install APT CLI tools, Oh My Posh, attempt Yazi and Fastfetch from upstream releases, and copy Linux configuration.
-- `bash install-wsl.sh --dev`: additionally install Linux NVM and Node LTS. Does not reuse Windows NVM.
+- `bash install-wsl.sh --dev`: install Linux NVM, Node LTS and Grafana k6. Windows NVM is independent. If k6 is missing, the installer adds [Grafana’s signed APT repository](https://grafana.com/docs/k6/latest/set-up/install-k6/) so Ubuntu can install and update k6.
 - `bash install-wsl.sh --config-only`: copy configuration only (requires tools already installed).
 - Existing Linux configuration is backed up in `~/.local/state/dotfiles/backups/`. Existing Git config and global ignore file are preserved; for a fresh Linux home the repository Git identity is copied. Local shell overrides belong in `~/.config/dotfiles/local.zsh`.
 - Downloads use upstream release URLs and are not pinned or checksum-verified except that the NVM installer version is pinned. Review installer before running. APT versions may be older than Windows versions; in particular Yazi may require newer fzf or fd for certain features. If optional install fails, see https://yazi-rs.github.io/docs/installation/ or https://github.com/fastfetch-cli/fastfetch/releases. The installer targets the Linux home directory and does not intentionally change Windows settings. Review any custom symlinked home/config directories before running. Ubuntu package availability and ARM64 application support depend on upstream releases.
@@ -284,7 +284,6 @@ Official documentation: [Docker Desktop WSL 2 integration](https://docs.docker.c
 ### Development tools (optional, install separately)
 
 - Ollama: keep your Windows service and models; `ollama.exe list` can work via WSL interoperability if the executable is on PATH. Native Linux installation is optional (https://ollama.com/download/linux).
-- k6: use the official Ubuntu installation instructions at https://grafana.com/docs/k6/latest/set-up/install-k6/.
 - GitHub Copilot CLI: follow https://docs.github.com/en/copilot/how-tos/set-up/install-copilot-cli and authenticate separately. Do not copy credentials into this repo.
 - Playwright: after Node is installed, run `npm ci` and `npx playwright install --with-deps` inside your project. Keep projects under `~/projects`, not `/mnt/c`, when working primarily in Linux.
 - Postman Desktop stays on Windows; Linux Postman CLI is optional: https://learning.postman.com/docs/postman-cli/postman-cli-installation/.
@@ -304,6 +303,7 @@ Try Ctrl+T, Ctrl+R, and `y` (quit with `q` and check `pwd`). The WSL installer i
 ### Post-installation checklist
 
 - [ ] Ubuntu is running on WSL 2 (`wsl --list --verbose` from Windows).
+- [ ] If you used `--dev`, run `node --version`, `npm --version` and `k6 version` in Ubuntu and confirm each prints a version.
 - [ ] WSL installer completed; required tools are available and any optional missing tools are understood.
 - [ ] Zsh is the default shell and Oh My Posh, icons and custom commands work.
 - [ ] WezTerm launches a native WSL tab in the Linux home; splits and new tabs stay in Linux.
