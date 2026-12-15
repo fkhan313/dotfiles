@@ -1,6 +1,6 @@
 # dotfiles
 
-Windows 11 and Ubuntu on WSL 2 development environments with a shared Tokyo Night Oh My Posh prompt, Nerd Fonts, fuzzy search, smart directory navigation and Yazi. Windows hosts WezTerm and Windows Terminal; Ubuntu uses Zsh. Target releases: Ubuntu 24.04 and 26.04 LTS, on x86-64 or ARM64. Individual Windows apps may not offer ARM64 builds.
+Windows 11 and Ubuntu on WSL 2 development environments with a shared Tokyo Night Oh My Posh prompt, Nerd Fonts, fuzzy search, smart directory navigation and Yazi. Windows hosts WezTerm and Windows Terminal; Ubuntu uses Zsh. Target environment: Ubuntu on WSL 2, on x86-64 or ARM64. The installer accepts any Ubuntu release; 24.04 and 26.04 LTS are the original target releases, and package compatibility on other releases is not guaranteed. Individual Windows apps may not offer ARM64 builds.
 
 ## Repository layout
 
@@ -130,7 +130,7 @@ Get-Command oh-my-posh        # confirms Oh My Posh is on PATH
 oh-my-posh --version
 ```
 
-## WSL 2 (Ubuntu 24.04 or 26.04 LTS)
+## WSL 2 (Ubuntu)
 
 Windows and WSL are separate environments. Keep Windows WezTerm, fonts, PowerShell and desktop apps. Both installers copy `shared/devprompt.omp.json` into their respective home directories.
 
@@ -141,11 +141,11 @@ From Windows PowerShell (administrator if installation requires it):
 ```powershell
 wsl --list --verbose
 wsl --list --online
-# Example: choose the actual name of a supported release from the list.
+# Example: choose the actual name of an Ubuntu release from the list.
 wsl --install -d Ubuntu-24.04
 ```
 
-If you already have Ubuntu 24.04 or 26.04, keep it. For a new distribution, check `wsl --list --online` and choose the desired release. Finish the first-run username/password setup. Open the default distribution with `wsl --cd ~`, or choose its actual name in WezTerm Alt+L (for example, WSL: Ubuntu).
+If you already have Ubuntu, keep it. For a new distribution, check `wsl --list --online` and choose the desired release. Finish the first-run username/password setup. Open the default distribution with `wsl --cd ~`, or choose its actual name in WezTerm Alt+L (for example, WSL: Ubuntu).
 
 Inside Ubuntu, copy or clone this repository into your Linux home directory, or navigate to the extracted Windows Downloads folder under `/mnt/c/Users/<username>/Downloads/`. The installer resolves paths relative to itself; no permanent checkout is required. For a fresh checkout in your Linux home (skip cloning if the repository is already present):
 
