@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Ubuntu 24.04 / 26.04 LTS / WSL2. Run as the normal Linux user, never as root.
+# Ubuntu / WSL2. Run as the normal Linux user, never as root.
 set -euo pipefail
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 config_only=0; dev=0
@@ -13,7 +13,7 @@ done
 (( ! config_only || ! dev )) || { echo "Choose --config-only or --dev, not both."; exit 2; }
 [[ $EUID -ne 0 ]] || { echo 'Run as your normal Ubuntu user, not root.'; exit 1; }
 . /etc/os-release
-[[ ${ID:-} == ubuntu && ( ${VERSION_ID:-} == 24.04 || ${VERSION_ID:-} == 26.04 ) ]] || { echo 'This installer targets Ubuntu 24.04 or 26.04 LTS.'; exit 1; }
+[[ ${ID:-} == ubuntu ]] || { echo 'This installer currently supports Ubuntu only.'; exit 1; }
 backup="$HOME/.local/state/dotfiles/backups/$(date +%Y%m%d-%H%M%S)-$$"
 copy_config() {
     local src=$1 dst=$2 rel
