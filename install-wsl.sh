@@ -28,7 +28,7 @@ copy_config() {
     install -m 644 -- "$src" "$dst"
 }
 mkdir -p "$HOME/.local/bin" "$HOME/.config/dotfiles"
-export PATH="$HOME/.local/bin:$PATH"
+export PATH="$HOME/.local/bin:$HOME/.opencode/bin:$PATH"
 if (( ! config_only )); then
     sudo apt-get update
     mapfile -t packages < "$repo/linux/packages.txt"
@@ -79,6 +79,13 @@ if (( ! config_only )); then
         nvm install --lts
         nvm alias default 'lts/*'
         set -u
+
+        # Install OpenCode independently of Node/NVM; dotfiles manages PATH.
+        if ! command -v opencode >/dev/null; then
+            echo 'Installing OpenCode...'
+            curl -fsSL https://opencode.ai/v2/install -o "$tmp/opencode.sh"
+            bash "$tmp/opencode.sh" --no-modify-path
+        fi
     fi
 fi
 copy_config "$repo/shared/devprompt.omp.json" "$HOME/devprompt.omp.json"
@@ -106,7 +113,7 @@ for tool in "${optional_tools[@]}"; do
     if command -v "$tool" >/dev/null; then printf '  OK       %s\n' "$tool"; else printf '  OPTIONAL MISSING  %s\n' "$tool"; fi
 done
 if (( dev )); then
-    for tool in node npm k6; do
+    for tool in node npm k6 opencode; do
         if command -v "$tool" >/dev/null; then printf '  OK       %s\n' "$tool"; else printf '  MISSING  %s\n' "$tool"; missing=1; fi
     done
 fi
