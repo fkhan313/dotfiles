@@ -159,14 +159,14 @@ bash install-wsl.sh --dev
 zsh
 ```
 
-Omit `--dev` if you do not need Node.js, NVM or k6.
+Omit `--dev` if you do not need Node.js, NVM, k6 or OpenCode.
 
 To make Zsh permanent, run `chsh -s "$(command -v zsh)"`, exit the shell and open a new WSL tab. To revert, run `chsh -s /bin/bash`. You can try Zsh without changing the default. WezTerm uses native WSL domains; choose a WSL entry from Alt+L to launch in the Linux home directory. Ctrl+V remains paste, not Zsh quoted-insert.
 
 ### Installer options and scope
 
 - `bash install-wsl.sh`: install APT CLI tools, Oh My Posh, attempt Yazi and Fastfetch from upstream releases, and copy Linux configuration.
-- `bash install-wsl.sh --dev`: install Linux NVM, Node LTS and Grafana k6. Windows NVM is independent. If k6 is missing, the installer adds [Grafana’s signed APT repository](https://grafana.com/docs/k6/latest/set-up/install-k6/) so Ubuntu can install and update k6.
+- `bash install-wsl.sh --dev`: install Linux NVM, Node LTS, Grafana k6 and OpenCode. Windows NVM is independent. If k6 is missing, the installer adds [Grafana’s signed APT repository](https://grafana.com/docs/k6/latest/set-up/install-k6/) so Ubuntu can install and update k6. If OpenCode is not on PATH, the installer downloads and runs the [official OpenCode v2 installer](https://opencode.ai/docs/) without modifying shell configuration. OpenCode is installed to `~/.opencode/bin`, which the managed Zsh configuration adds to PATH independently of NVM. Update it with `opencode upgrade`.
 - `bash install-wsl.sh --config-only`: copy configuration only (requires tools already installed).
 - Existing Linux configuration is backed up in `~/.local/state/dotfiles/backups/`. Existing Git config and global ignore file are preserved; for a fresh Linux home the repository Git identity is copied. Local shell overrides belong in `~/.config/dotfiles/local.zsh`.
 - Downloads use upstream release URLs and are not pinned or checksum-verified except that the NVM installer version is pinned. Review installer before running. APT versions may be older than Windows versions; in particular Yazi may require newer fzf or fd for certain features. If optional install fails, see https://yazi-rs.github.io/docs/installation/ or https://github.com/fastfetch-cli/fastfetch/releases. The installer targets the Linux home directory and does not intentionally change Windows settings. Review any custom symlinked home/config directories before running. Ubuntu package availability and ARM64 application support depend on upstream releases.
@@ -303,7 +303,7 @@ Try Ctrl+T, Ctrl+R, and `y` (quit with `q` and check `pwd`). The WSL installer i
 ### Post-installation checklist
 
 - [ ] Ubuntu is running on WSL 2 (`wsl --list --verbose` from Windows).
-- [ ] If you used `--dev`, run `node --version`, `npm --version` and `k6 version` in Ubuntu and confirm each prints a version.
+- [ ] If you used `--dev`, run `node --version`, `npm --version`, `k6 version` and `opencode --version` in Ubuntu and confirm each prints a version.
 - [ ] WSL installer completed; required tools are available and any optional missing tools are understood.
 - [ ] Zsh is the default shell and Oh My Posh, icons and custom commands work.
 - [ ] WezTerm launches a native WSL tab in the Linux home; splits and new tabs stay in Linux.
@@ -317,6 +317,6 @@ Try Ctrl+T, Ctrl+R, and `y` (quit with `q` and check `pwd`). The WSL installer i
 
 ### Updating an existing setup
 
-For an already configured Ubuntu environment, use `bash install-wsl.sh --config-only` (do not combine with `--dev`). Existing configuration is backed up before copying. A missing required tool in final validation yields a nonzero exit; optional Yazi and Fastfetch are reported without failing validation. For a missing required tool, reopen Zsh and check the tool if it is loaded only from your interactive shell. Use `bash install-wsl.sh --dev` if packages or Node LTS are needed. Git attributes enforce LF on Git checkouts, not on arbitrary manual copies; keep shell files LF when editing on Windows.
+For an already configured Ubuntu environment, use `bash install-wsl.sh --config-only` (do not combine with `--dev`). Existing configuration is backed up before copying. A missing required tool in final validation yields a nonzero exit; optional Yazi and Fastfetch are reported without failing validation. For a missing required tool, reopen Zsh and check the tool if it is loaded only from your interactive shell. Use `bash install-wsl.sh --dev` if development packages (including Node LTS, k6 or OpenCode) are needed. Git attributes enforce LF on Git checkouts, not on arbitrary manual copies; keep shell files LF when editing on Windows.
 
 For an existing Windows installation, use `-ConfigOnly` to install the updated WezTerm and Windows Terminal settings. To update only WezTerm, back up `$HOME\.wezterm.lua` and copy `wezterm/.wezterm.lua` into its place. Open a new native WSL tab via Alt+L to test splits. No need to reinstall Ubuntu.
