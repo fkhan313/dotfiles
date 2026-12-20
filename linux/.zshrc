@@ -1,5 +1,5 @@
 # Managed by dotfiles; local overrides: ~/.config/dotfiles/local.zsh
-export PATH="$HOME/.local/bin:$PATH"
+export PATH="$HOME/.local/bin:$HOME/.opencode/bin:$PATH"
 HISTFILE="$HOME/.zsh_history"
 HISTSIZE=10000
 SAVEHIST=10000
