@@ -42,7 +42,7 @@ Bypass applies to the installer process only. `-SetExecutionPolicy` explicitly s
 | Option | Purpose |
 |---|---|
 | `-Fastfetch` | Install Fastfetch as well |
-| `-SkipApps` | Install core terminal tools and modules, skip apps.json |
+| `-SkipApps` | Install core terminal tools and modules, skip apps.json and Node.js setup |
 | `-ConfigOnly` | Copy settings only, no package/font/module installation or policy change |
 | `-SetExecutionPolicy` | Opt into RemoteSigned for PowerShell 7 |
 
@@ -80,7 +80,7 @@ After the first run:
 - **zoxide:** it starts empty and learns the folders you visit. Use `cd` normally for a while, then `z <part-of-name>` to jump (`zi` for an interactive picker).
 - **Yazi:** type `y` to open it. When you quit, PowerShell changes to the folder you were browsing. Yazi uses `file.exe` from Git for Windows, and the profile points to it automatically. PDF previews in Yazi use `pdftoppm` from Poppler. If PDFs don't preview, check that `Get-Command pdftoppm` finds it in a new terminal.
 - **fzf / PSFzf:** `Ctrl+T` fuzzy-finds files, `Ctrl+R` fuzzy-searches history.
-- **Node:** NVM for Windows is installed but no Node version is. In a new terminal, run `nvm install lts` then `nvm use lts`. The Node segment in the prompt appears once Node is available.
+- **Node:** The full Windows installer installs NVM for Windows and, if `node.exe` is not on PATH, installs and activates Node.js LTS using `nvm install lts` and `nvm use lts`. Existing active Node.js versions are preserved; the installer validates Node and npm without upgrading them. `-SkipApps` and `-ConfigOnly` do not run Node setup or validation. If NVM needs a restart, reboot and rerun the full installer. If activation fails due to permissions, reopen PowerShell as administrator using the same Windows account and run `nvm use lts`. Verify in a fresh terminal with `node --version` and `npm --version`. The Node segment in the prompt appears once Node is available.
 - **Docker Desktop:** needs WSL 2 and virtualization turned on in BIOS/UEFI. Restart and launch it once to finish setup.
 - **Ollama:** models aren't included. Pull them with `ollama pull <model>`.
 
