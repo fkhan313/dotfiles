@@ -29,6 +29,22 @@ copy_config() {
 }
 mkdir -p "$HOME/.local/bin" "$HOME/.config/dotfiles"
 export PATH="$HOME/.local/bin:$HOME/.opencode/bin:$PATH"
+# Configure the home directory first, even if package installation later fails.
+copy_config "$repo/shared/devprompt.omp.json" "$HOME/devprompt.omp.json"
+copy_config "$repo/linux/.zshrc" "$HOME/.zshrc"
+copy_config "$repo/linux/highlight.py" "$HOME/.config/dotfiles/highlight.py"
+# Preserve existing Git identity, credentials and local overrides.
+if [[ ! -e "$HOME/.gitconfig" && ! -L "$HOME/.gitconfig" ]]; then
+    copy_config "$repo/git/.gitconfig" "$HOME/.gitconfig"
+else
+    echo 'Existing ~/.gitconfig preserved; review git/.gitconfig manually.'
+fi
+if [[ ! -e "$HOME/.gitignore_global" && ! -L "$HOME/.gitignore_global" ]]; then
+    copy_config "$repo/git/.gitignore_global" "$HOME/.gitignore_global"
+else
+    echo 'Existing ~/.gitignore_global preserved; merge repository rules manually if desired.'
+fi
+echo "Configuration installed. Existing files backed up under $backup (if any)."
 if (( ! config_only )); then
     sudo apt-get update
     mapfile -t packages < "$repo/linux/packages.txt"
@@ -97,20 +113,6 @@ if (( ! config_only )); then
         fi
     fi
 fi
-copy_config "$repo/shared/devprompt.omp.json" "$HOME/devprompt.omp.json"
-copy_config "$repo/linux/.zshrc" "$HOME/.zshrc"
-copy_config "$repo/linux/highlight.py" "$HOME/.config/dotfiles/highlight.py"
-# Preserve existing Git identity, credentials and local overrides.
-if [[ ! -e "$HOME/.gitconfig" && ! -L "$HOME/.gitconfig" ]]; then
-    copy_config "$repo/git/.gitconfig" "$HOME/.gitconfig"
-else
-    echo 'Existing ~/.gitconfig preserved; review git/.gitconfig manually.'
-fi
-if [[ ! -e "$HOME/.gitignore_global" && ! -L "$HOME/.gitignore_global" ]]; then
-    copy_config "$repo/git/.gitignore_global" "$HOME/.gitignore_global"
-else
-    echo 'Existing ~/.gitignore_global preserved; merge repository rules manually if desired.'
-fi
 missing=0
 printf '\nTool validation (current PATH):\n'
 required_tools=(zsh git oh-my-posh fzf fd rg zoxide nvim eza python3 pdftoppm)
@@ -126,7 +128,6 @@ if (( dev )); then
         if command -v "$tool" >/dev/null; then printf '  OK       %s\n' "$tool"; else printf '  MISSING  %s\n' "$tool"; missing=1; fi
     done
 fi
-echo "Configuration installed. Existing files backed up under $backup (if any)."
 echo 'Try: zsh   |   Make default: chsh -s "$(command -v zsh)"'
 echo 'Open a fresh WSL session after changing the default shell.'
 
