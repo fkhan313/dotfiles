@@ -86,6 +86,15 @@ if (( ! config_only )); then
             curl -fsSL https://opencode.ai/v2/install -o "$tmp/opencode.sh"
             bash "$tmp/opencode.sh" --no-modify-path
         fi
+
+        # Install Postman CLI independently of Node/NVM; dotfiles manages PATH.
+        if ! command -v postman >/dev/null; then
+            echo 'Installing Postman CLI...'
+            curl -fsSL https://dl-cli.pstmn.io/install/unix.sh -o "$tmp/postman.sh"
+            # Keep upstream installer changes out of global coding-agent instructions.
+            CLAUDE_CONFIG_DIR="$tmp/postman-claude" CODEX_HOME="$tmp/postman-codex" \
+                sh "$tmp/postman.sh" --prefix "$HOME/.local" --no-modify-path
+        fi
     fi
 fi
 copy_config "$repo/shared/devprompt.omp.json" "$HOME/devprompt.omp.json"
@@ -113,7 +122,7 @@ for tool in "${optional_tools[@]}"; do
     if command -v "$tool" >/dev/null; then printf '  OK       %s\n' "$tool"; else printf '  OPTIONAL MISSING  %s\n' "$tool"; fi
 done
 if (( dev )); then
-    for tool in node npm k6 opencode; do
+    for tool in node npm k6 opencode postman; do
         if command -v "$tool" >/dev/null; then printf '  OK       %s\n' "$tool"; else printf '  MISSING  %s\n' "$tool"; missing=1; fi
     done
 fi
