@@ -11,6 +11,8 @@ $repo = $PSScriptRoot
 if ($ConfigOnly -and ($Fastfetch -or $SetExecutionPolicy)) { throw '-ConfigOnly cannot be combined with -Fastfetch or -SetExecutionPolicy.' }
 $backup = Join-Path $env:LOCALAPPDATA ('dotfiles\backups\' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff') + '-' + $PID)
 $results = New-Object 'System.Collections.Generic.List[object]'
+$installNode = $false
+$nodeDeferred = $false
 function Report($Name, $Status, $Detail = '') {
     $results.Add([pscustomobject]@{ Item=$Name; Status=$Status; Detail=$Detail })
     if ($Status -eq 'Failed') { Write-Warning "$Name : $Detail" }
@@ -18,7 +20,7 @@ function Report($Name, $Status, $Detail = '') {
 function Update-SessionPath {
     $machine = [Environment]::GetEnvironmentVariable('Path', 'Machine')
     $user = [Environment]::GetEnvironmentVariable('Path', 'User')
-    $env:Path = "$machine;$user;$env:Path"
+    $env:Path = [Environment]::ExpandEnvironmentVariables("$machine;$user;$env:Path")
 }
 function Invoke-CheckedNative {
     param([string]$Name,[string]$Exe,[string[]]$Arguments,[switch]$Winget)
@@ -41,6 +43,21 @@ function Invoke-CheckedNative {
         else { Report $Name 'Failed' "Exit code $code" }
     } catch { Report $Name 'Failed' $_.Exception.Message }
     finally { $ErrorActionPreference = $previousPreference }
+}
+function Initialize-NodeLts {
+    # Preserve an existing Node executable/version, even if it was not installed by NVM.
+    if (Get-Command node.exe -CommandType Application -ErrorAction SilentlyContinue) {
+        Report 'Node.js setup' 'Skipped' 'Existing Node.js preserved'
+        return
+    }
+    if (-not (Get-Command nvm.exe -CommandType Application -ErrorAction SilentlyContinue)) {
+        Report 'Node.js setup' 'Failed' 'NVM not found; reopen the terminal and rerun the installer'
+        return
+    }
+    Invoke-CheckedNative -Name 'Node.js LTS installation' -Exe 'nvm.exe' -Arguments @('install','lts')
+    if ($results[$results.Count - 1].Status -ne 'OK') { return }
+    Invoke-CheckedNative -Name 'Node.js LTS activation' -Exe 'nvm.exe' -Arguments @('use','lts')
+    Update-SessionPath
 }
 function Copy-WithBackup {
     param([string]$Source,[string]$Destination,[string]$Key,[switch]$Preserve,[switch]$Unblock)
@@ -68,6 +85,7 @@ if (-not $ConfigOnly) {
         $manifest = Get-Content -LiteralPath "$repo\apps.json" -Raw | ConvertFrom-Json
         foreach ($source in $manifest.Sources) { foreach ($package in $source.Packages) { $apps += $package.PackageIdentifier } }
     } else { Report 'apps.json' 'Skipped' '-SkipApps' }
+    $installNode = $apps -contains 'CoreyButler.NVMforWindows'
     foreach ($id in ($apps | Select-Object -Unique)) {
         # list --exact returns success for installed packages; do not upgrade them implicitly.
         $PSNativeCommandUseErrorActionPreference = $false
@@ -82,7 +100,26 @@ if (-not $ConfigOnly) {
         if ($found) { Report $id 'Skipped' 'Already installed'; continue }
         Invoke-CheckedNative -Name $id -Exe 'winget' -Arguments @('install','--id',$id,'-e','--accept-package-agreements','--accept-source-agreements') -Winget
     }
+    if ($installNode) {
+        # Newly installed NVM sets these in the registry; refresh the current process
+        # before expanding PATH so the same installer run can find NVM and Node.
+        foreach ($name in 'NVM_HOME','NVM_SYMLINK') {
+            if (-not [Environment]::GetEnvironmentVariable($name, 'Process')) {
+                $value = [Environment]::GetEnvironmentVariable($name, 'User')
+                if (-not $value) { $value = [Environment]::GetEnvironmentVariable($name, 'Machine') }
+                if ($value) { [Environment]::SetEnvironmentVariable($name, $value, 'Process') }
+            }
+        }
+    }
     Update-SessionPath
+    if ($installNode) {
+        if ($results | Where-Object { $_.Item -eq 'CoreyButler.NVMforWindows' -and $_.Status -in @('Restart required','Pending') }) {
+            $nodeDeferred = $true
+            Report 'Node.js setup' 'Pending' 'Restart Windows and rerun the full installer'
+        } else {
+            Initialize-NodeLts
+        }
+    }
     foreach ($font in 'Meslo','JetBrainsMono') {
         Invoke-CheckedNative -Name "Font $font" -Exe 'oh-my-posh' -Arguments @('font','install',$font)
     }
@@ -111,6 +148,11 @@ foreach ($tool in 'pwsh','oh-my-posh','wezterm','git','fzf','fd','rg','zoxide','
     if (Get-Command $tool -ErrorAction SilentlyContinue) { Report "PATH: $tool" 'OK' }
     elseif ($tool -in @('pwsh','oh-my-posh')) { Report "PATH: $tool" 'Failed' 'Not found; reopen terminal and check' }
     else { Report "PATH: $tool" 'Check' 'Not found; optional tool or PATH refresh needed' }
+}
+if ($installNode -and -not $nodeDeferred) {
+    Invoke-CheckedNative -Name 'Node.js validation' -Exe 'node.exe' -Arguments @('--version')
+    # npm.cmd avoids PowerShell execution-policy restrictions on npm.ps1.
+    Invoke-CheckedNative -Name 'npm validation' -Exe 'npm.cmd' -Arguments @('--version')
 }
 $results | Format-Table -AutoSize | Out-Host
 Write-Host "Backup location (if files replaced): $backup"
