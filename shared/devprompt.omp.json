@@ -1,14 +1,6 @@
 {
   "$schema": "https://raw.githubusercontent.com/JanDeDobbeleer/oh-my-posh/main/themes/schema.json",
 
-  "transient_prompt": {
-    "template": "❯ ",
-    "foreground": "#9ECE6A",
-    "foreground_templates": [
-      "{{ if gt .Code 0 }}#F7768E{{ end }}"
-    ]
-  },
-
   "upgrade": {
     "interval": "168h",
     "auto": false,
