@@ -56,17 +56,11 @@
                 "source": "Windows.Terminal.Azure"
             },
             {
-                "elevate": true,
+                "elevate": false,
                 "guid": "{574e775e-4f2a-5b96-ac1e-a2962a402336}",
                 "hidden": false,
                 "name": "PowerShell",
                 "source": "Windows.Terminal.PowershellCore"
-            },
-            {
-                "guid": "{3b086011-e521-527f-9f7e-83b67de76328}",
-                "hidden": false,
-                "name": "Ubuntu",
-                "commandline": "wsl.exe -d Ubuntu --cd ~"
             }
         ]
     },
