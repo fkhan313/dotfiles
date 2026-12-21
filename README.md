@@ -52,7 +52,9 @@ For an already configured Windows PC:
 powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -ConfigOnly
 ```
 
-The installer checks each winget package, skips installed packages, checks native exit codes, and reports failures in a summary. Existing Git configuration and global ignore rules are preserved. Other existing destination files are backed up under `%LOCALAPPDATA%\dotfiles\backups\<timestamp>-<PID>` before replacement; restore individual files from that directory if needed. Windows Terminal settings are replaced as a whole; review them first if you have customized profiles. PowerShell tabs in Windows Terminal open as Administrator (`elevate: true`). OneDrive-managed files can be backed up if accessible; filesystem links and directories are rejected. If a cloud file cannot be read, make it available locally and retry.
+The installer checks each winget package, skips installed packages, checks native exit codes, and reports failures in a summary. Existing Git configuration and global ignore rules are preserved. Other existing destination files are backed up under `%LOCALAPPDATA%\dotfiles\backups\<timestamp>-<PID>` before replacement; restore individual files from that directory if needed. Windows Terminal settings are replaced as a whole; review them first if you have customized profiles. PowerShell tabs in Windows Terminal open without elevation by default (`elevate: false`); use an elevated terminal only when needed. OneDrive-managed files can be backed up if accessible; filesystem links and directories are rejected. If a cloud file cannot be read, make it available locally and retry.
+
+PowerShell installation uses winget's default package type (which can be MSIX). The installer checks `pwsh.exe` on PATH and the standard WindowsApps execution alias and MSI locations, then verifies that PowerShell can launch before installing modules or setting the execution policy. If PowerShell is not found, reopen the terminal and check that its app execution alias is enabled, then rerun the installer.
 
 A `Restart required` status means installation needs a reboot to finish; `Pending` means reboot and rerun the installer. The summary returns exit code 1 for failures, 2 for pending installations without other failures, and 0 otherwise. If a restart is reported, reboot before checking tools or retrying.
 
@@ -112,11 +114,11 @@ On another PC, pull the repository and run the installer with `-ConfigOnly` to r
 
 ## Notes
 
-- **Fonts:** Windows Terminal uses `MesloLGL Nerd Font` and WezTerm uses `JetBrainsMono Nerd Font Mono`. If you see boxes or question marks instead of icons, the font isn't installed or isn't selected in that terminal's config. Re-run `oh-my-posh font install <name>` if needed.
-- **Admin tabs:** the PowerShell profile in `settings.json` has `"elevate": true`, so every PowerShell 7 tab opens as Administrator and asks for UAC. Delete that line if you don't want it.
+- **Fonts:** Windows Terminal and WezTerm both use `MesloLGL Nerd Font` at size 14. If you see boxes or question marks instead of icons, the font isn't installed or isn't selected in that terminal's config. Re-run `oh-my-posh font install <name>` if needed.
+- **Admin tabs:** the PowerShell profile in `settings.json` has `"elevate": false`, so normal PowerShell tabs do not request administrator privileges. Open a separate elevated terminal when required.
 - **Optional tools:** the profile checks for Oh My Posh, Terminal-Icons, PSFzf, fzf, fd, Yazi, zoxide and Ollama before using them. A missing tool won't cause startup errors.
-- **WezTerm:** launches `pwsh.exe` by default. The launch menu (`Alt+L`) lists PowerShell 7, Windows PowerShell, CMD, Git Bash (expects Git at `C:\Program Files\Git`) and detected WSL distributions (excluding Docker internal distributions). Entries for Windows tools that are not installed will not work.
-- **Ubuntu / Azure Cloud Shell:** the Terminal settings list both. On a PC without WSL, the Ubuntu entry just won't work.
+- **WezTerm:** prefers an installed Ubuntu WSL distribution as its default domain, otherwise launches `pwsh.exe`. The launch menu (`Alt+L`) lists PowerShell 7, Windows PowerShell, CMD, Git Bash (expects Git at `C:\Program Files\Git`) and detected WSL distributions (excluding Docker internal distributions). Entries for Windows tools that are not installed will not work.
+- **WSL / Azure Cloud Shell:** Windows Terminal automatically discovers installed WSL distributions and creates profiles using their actual registered names. There is no hardcoded Ubuntu profile. Azure Cloud Shell remains in the settings.
 - **Helper commands in the profile:** `ll`, `..`, `...`, `ol` (colored `ollama list`), `y` (Yazi, keeps the folder you ended in), `z` / `zi` (zoxide), `hl` / `hlm` (highlight errors, warnings and numbers in piped output).
 - **Git config:** your name, email, `main` as the default branch for new repos, and `core.excludesfile` pointing at `~/.gitignore_global`.
 - **Gitignore files:** `.gitignore` in this repo keeps backups, secrets, keys and PowerShell history out of it. `git/.gitignore_global` covers OS and editor junk in every repo. Project-generated files (`node_modules/`, `test-results/`, `playwright-report/`) still belong in each project's own `.gitignore`.
@@ -165,15 +167,16 @@ To make Zsh permanent, run `chsh -s "$(command -v zsh)"`, exit the shell and ope
 
 ### Installer options and scope
 
-- `bash install-wsl.sh`: install APT CLI tools, Oh My Posh, attempt Yazi and Fastfetch from upstream releases, and copy Linux configuration.
+- `bash install-wsl.sh`: copy Linux configuration first, then install APT CLI tools and Oh My Posh and attempt Yazi and Fastfetch from upstream releases.
 - `bash install-wsl.sh --dev`: install Linux NVM, Node LTS, Grafana k6, OpenCode and Postman CLI. Windows NVM is independent. If k6 is missing, the installer adds [Grafana’s signed APT repository](https://grafana.com/docs/k6/latest/set-up/install-k6/) so Ubuntu can install and update k6. If OpenCode is not on PATH, the installer downloads and runs the [official OpenCode v2 installer](https://opencode.ai/docs/) without modifying shell configuration. OpenCode is installed to `~/.opencode/bin`, which the managed Zsh configuration adds to PATH independently of NVM. Update it with `opencode upgrade`. If `postman` is not on PATH, the [official Postman CLI installer](https://learning.postman.com/docs/postman-cli/postman-cli-installation/) installs it under `~/.local`, independently of NVM and without changing shell startup files. The script isolates upstream coding-agent instruction changes in the temporary installer directory. Update Postman CLI with `postman update`.
 - `bash install-wsl.sh --config-only`: copy configuration only (requires tools already installed).
+- Configuration is copied before package installation, so an unhandled package or download failure leaves the managed configuration in place. The installer still exits nonzero on such failures; fix the cause and rerun it (with `--dev` if needed) to finish installing tools.
 - Existing Linux configuration is backed up in `~/.local/state/dotfiles/backups/`. Existing Git config and global ignore file are preserved; for a fresh Linux home the repository Git identity is copied. Local shell overrides belong in `~/.config/dotfiles/local.zsh`.
 - Downloads use upstream release URLs and are not pinned or checksum-verified except that the NVM installer version is pinned. Review installer before running. APT versions may be older than Windows versions; in particular Yazi may require newer fzf or fd for certain features. If optional install fails, see https://yazi-rs.github.io/docs/installation/ or https://github.com/fastfetch-cli/fastfetch/releases. The installer targets the Linux home directory and does not intentionally change Windows settings. Review any custom symlinked home/config directories before running. Ubuntu package availability and ARM64 application support depend on upstream releases.
 
 ### Appearance and commands
 
-The prompt and fzf use Tokyo Night colors. WezTerm uses Catppuccin Mocha and JetBrainsMono Nerd Font Mono. Linux memory statistics refer to WSL, not the entire Windows host. Zsh predictions are inline (not PSReadLine ListView); syntax highlighting and completion are approximate equivalents. Native Linux `file` and `pdftoppm` replace Windows executables. `ll` lists hidden files with icons, `y` changes directories on exit, `z`/`zi` use zoxide, `hl`/`hlm` color piped output, `ol` colors Ollama models (native CLI or Windows executable fallback). Ctrl+T and Ctrl+R are fzf file/history search; use the distribution's fzf integration or a newer fzf release if needed. WezTerm splits and new tabs use the current pane domain. Open WSL from Alt+L, not by typing `wsl.exe` into a PowerShell pane, to keep subsequent splits in Linux. Windows shell launch entries explicitly use the Windows default domain.
+The prompt and fzf use Tokyo Night colors. WezTerm uses Catppuccin Mocha and MesloLGL Nerd Font. Linux memory statistics refer to WSL, not the entire Windows host. Zsh predictions are inline (not PSReadLine ListView); syntax highlighting and completion are approximate equivalents. Native Linux `file` and `pdftoppm` replace Windows executables. `ll` lists hidden files with icons, `y` changes directories on exit, `z`/`zi` use zoxide, `hl`/`hlm` color piped output, `ol` colors Ollama models (native CLI or Windows executable fallback). Ctrl+T and Ctrl+R are fzf file/history search; use the distribution's fzf integration or a newer fzf release if needed. WezTerm splits and new tabs use the current pane domain. Open WSL from Alt+L, not by typing `wsl.exe` into a PowerShell pane, to keep subsequent splits in Linux. Windows shell launch entries explicitly use the Windows default domain.
 
 ### Post-installation: WSL development environment
 
@@ -243,7 +246,7 @@ To match the WezTerm terminal font and shell, open the Command Palette (Ctrl+Shi
 
 ```json
 {
-    "terminal.integrated.fontFamily": "JetBrainsMono Nerd Font Mono",
+    "terminal.integrated.fontFamily": "MesloLGL Nerd Font",
     "terminal.integrated.fontSize": 14,
     "terminal.integrated.defaultProfile.linux": "zsh",
     "terminal.integrated.cursorBlinking": true
