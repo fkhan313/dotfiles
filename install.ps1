@@ -13,6 +13,7 @@ $backup = Join-Path $env:LOCALAPPDATA ('dotfiles\backups\' + (Get-Date -Format '
 $results = New-Object 'System.Collections.Generic.List[object]'
 $installNode = $false
 $nodeDeferred = $false
+$pwsh = $null
 function Report($Name, $Status, $Detail = '') {
     $results.Add([pscustomobject]@{ Item=$Name; Status=$Status; Detail=$Detail })
     if ($Status -eq 'Failed') { Write-Warning "$Name : $Detail" }
@@ -21,6 +22,28 @@ function Update-SessionPath {
     $machine = [Environment]::GetEnvironmentVariable('Path', 'Machine')
     $user = [Environment]::GetEnvironmentVariable('Path', 'User')
     $env:Path = [Environment]::ExpandEnvironmentVariables("$machine;$user;$env:Path")
+}
+function Find-PowerShell7 {
+    # Resolve the executable/alias from PATH first, then check standard MSIX and MSI
+    # locations. Do not depend on the MSI directory existing on a fresh PC.
+    $candidates = @(
+        Get-Command pwsh.exe -CommandType Application -All -ErrorAction SilentlyContinue |
+            ForEach-Object { $_.Source }
+        Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\pwsh.exe'
+        Join-Path $env:ProgramFiles 'PowerShell\7\pwsh.exe'
+    )
+    foreach ($candidate in ($candidates | Where-Object { $_ } | Select-Object -Unique)) {
+        try {
+            # An app execution alias can exist without launching a usable PowerShell.
+            $PSNativeCommandUseErrorActionPreference = $false
+            $global:LASTEXITCODE = $null
+            & $candidate -NoProfile -NonInteractive -Command 'exit 0' *> $null
+            if ($global:LASTEXITCODE -eq 0) { return $candidate }
+        } catch {
+            # Try the next candidate if this path or alias cannot be launched.
+        }
+    }
+    return $null
 }
 function Invoke-CheckedNative {
     param([string]$Name,[string]$Exe,[string[]]$Arguments,[switch]$Winget)
@@ -123,9 +146,8 @@ if (-not $ConfigOnly) {
     foreach ($font in 'Meslo','JetBrainsMono') {
         Invoke-CheckedNative -Name "Font $font" -Exe 'oh-my-posh' -Arguments @('font','install',$font)
     }
-    $pwsh = (Get-Command pwsh -ErrorAction SilentlyContinue).Source
-    if (-not $pwsh) { $pwsh = Join-Path $env:ProgramFiles 'PowerShell\7\pwsh.exe' }
-    if (Test-Path -LiteralPath $pwsh) {
+    $pwsh = Find-PowerShell7
+    if ($pwsh) {
         foreach ($module in 'Terminal-Icons','PSFzf') {
             Invoke-CheckedNative -Name "Module $module" -Exe $pwsh -Arguments @('-NoProfile','-Command',("`$ErrorActionPreference = 'Stop'; if (-not (Get-Module -ListAvailable -Name '{0}')) {{ Install-Module '{0}' -Scope CurrentUser -Force }}" -f $module))
         }
@@ -141,7 +163,8 @@ Copy-WithBackup "$repo\git\.gitconfig" (Join-Path $HOME '.gitconfig') 'git\.gitc
 Copy-WithBackup "$repo\git\.gitignore_global" (Join-Path $HOME '.gitignore_global') 'git\.gitignore_global' -Preserve
 Copy-WithBackup "$repo\wezterm\.wezterm.lua" (Join-Path $HOME '.wezterm.lua') 'wezterm\.wezterm.lua'
 if ($SetExecutionPolicy) {
-    Invoke-CheckedNative -Name 'PowerShell 7 execution policy' -Exe $pwsh -Arguments @('-NoProfile','-Command',"`$ErrorActionPreference = 'Stop'; Set-ExecutionPolicy -Scope CurrentUser RemoteSigned -Force; if ((Get-ExecutionPolicy) -notin @('RemoteSigned','Unrestricted','Bypass')) { throw 'Effective policy remains restrictive.' }")
+    if (-not $pwsh) { Report 'PowerShell 7 execution policy' 'Failed' 'pwsh not found; reopen terminal and retry' }
+    else { Invoke-CheckedNative -Name 'PowerShell 7 execution policy' -Exe $pwsh -Arguments @('-NoProfile','-Command',"`$ErrorActionPreference = 'Stop'; Set-ExecutionPolicy -Scope CurrentUser RemoteSigned -Force; if ((Get-ExecutionPolicy) -notin @('RemoteSigned','Unrestricted','Bypass')) { throw 'Effective policy remains restrictive.' }") }
 } else { Report 'Execution policy' 'Skipped' 'Unchanged; opt in with -SetExecutionPolicy if needed' }
 Update-SessionPath
 foreach ($tool in 'pwsh','oh-my-posh','wezterm','git','fzf','fd','rg','zoxide','yazi','nvim') {
