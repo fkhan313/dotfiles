@@ -297,11 +297,11 @@ Betterleaks is available to all projects in this Ubuntu user account. It does no
 
 ```bash
 betterleaks --version
-betterleaks git . --offline  # scan committed Git history
-betterleaks fs . --offline   # scan files on disk, including uncommitted files
+betterleaks git . --analyze=false --validate=false  # scan committed Git history
+betterleaks fs . --analyze=false --validate=false   # scan files on disk, including uncommitted files
 ```
 
-Use `--offline` for local-only credential detection without provider requests. Treat findings as sensitive and revoke or rotate exposed credentials; removing a secret from a working file does not erase it from Git history. Installing the CLI alone does not configure project-specific pre-commit hooks or CI.
+Credential validation and analysis are disabled by default in v2.0.3; explicitly setting `--analyze=false --validate=false` also overrides any corresponding environment variables. For local targets this prevents credential validation or analysis requests to providers. Treat findings as sensitive and revoke or rotate exposed credentials; removing a secret from a working file does not erase it from Git history. Installing the CLI alone does not configure project-specific pre-commit hooks or CI.
 
 ### Verify
 
