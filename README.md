@@ -161,18 +161,18 @@ bash install-wsl.sh --dev
 zsh
 ```
 
-Omit `--dev` if you do not need Node.js, NVM, k6, OpenCode or Postman CLI.
+Omit `--dev` if you do not need Node.js, NVM, k6, OpenCode, Postman CLI or Betterleaks.
 
 To make Zsh permanent, run `chsh -s "$(command -v zsh)"`, exit the shell and open a new WSL tab. To revert, run `chsh -s /bin/bash`. You can try Zsh without changing the default. WezTerm uses native WSL domains; choose a WSL entry from Alt+L to launch in the Linux home directory. Ctrl+V remains paste, not Zsh quoted-insert.
 
 ### Installer options and scope
 
 - `bash install-wsl.sh`: copy Linux configuration first, then install APT CLI tools and Oh My Posh and attempt Yazi and Fastfetch from upstream releases.
-- `bash install-wsl.sh --dev`: install Linux NVM, Node LTS, Grafana k6, OpenCode and Postman CLI. Windows NVM is independent. If k6 is missing, the installer adds [Grafana’s signed APT repository](https://grafana.com/docs/k6/latest/set-up/install-k6/) so Ubuntu can install and update k6. If OpenCode is not on PATH, the installer downloads and runs the [official OpenCode v2 installer](https://opencode.ai/docs/) without modifying shell configuration. OpenCode is installed to `~/.opencode/bin`, which the managed Zsh configuration adds to PATH independently of NVM. Update it with `opencode upgrade`. If `postman` is not on PATH, the [official Postman CLI installer](https://learning.postman.com/docs/postman-cli/postman-cli-installation/) installs it under `~/.local`, independently of NVM and without changing shell startup files. The script isolates upstream coding-agent instruction changes in the temporary installer directory. Update Postman CLI with `postman update`.
+- `bash install-wsl.sh --dev`: install Linux NVM, Node LTS, Grafana k6, OpenCode, Postman CLI and Betterleaks. Windows NVM is independent. If k6 is missing, the installer adds [Grafana’s signed APT repository](https://grafana.com/docs/k6/latest/set-up/install-k6/) so Ubuntu can install and update k6. If OpenCode is not on PATH, the installer downloads and runs the [official OpenCode v2 installer](https://opencode.ai/docs/) without modifying shell configuration. OpenCode is installed to `~/.opencode/bin`, which the managed Zsh configuration adds to PATH independently of NVM. Update it with `opencode upgrade`. If `postman` is not on PATH, the [official Postman CLI installer](https://learning.postman.com/docs/postman-cli/postman-cli-installation/) installs it under `~/.local`, independently of NVM and without changing shell startup files. The script isolates upstream coding-agent instruction changes in the temporary installer directory. Update Postman CLI with `postman update`. Betterleaks is installed from the [official v2.0.3 release](https://github.com/betterleaks/betterleaks/releases/tag/v2.0.3) into `~/.local/bin` after checking the archive against the release SHA-256 checksums. Existing installations on PATH are preserved; to update, review the newer upstream release and replace the binary through a trusted installation method.
 - `bash install-wsl.sh --config-only`: copy configuration only (requires tools already installed).
 - Configuration is copied before package installation, so an unhandled package or download failure leaves the managed configuration in place. The installer still exits nonzero on such failures; fix the cause and rerun it (with `--dev` if needed) to finish installing tools.
 - Existing Linux configuration is backed up in `~/.local/state/dotfiles/backups/`. Existing Git config and global ignore file are preserved; for a fresh Linux home the repository Git identity is copied. Local shell overrides belong in `~/.config/dotfiles/local.zsh`.
-- Downloads use upstream release URLs and are not pinned or checksum-verified except that the NVM installer version is pinned. Review installer before running. APT versions may be older than Windows versions; in particular Yazi may require newer fzf or fd for certain features. If optional install fails, see https://yazi-rs.github.io/docs/installation/ or https://github.com/fastfetch-cli/fastfetch/releases. The installer targets the Linux home directory and does not intentionally change Windows settings. Review any custom symlinked home/config directories before running. Ubuntu package availability and ARM64 application support depend on upstream releases.
+- Downloads use upstream release URLs and are generally not pinned or checksum-verified. The NVM installer version is pinned; Betterleaks is pinned and its archive is checksum-verified against the upstream release manifest. Review installer before running. APT versions may be older than Windows versions; in particular Yazi may require newer fzf or fd for certain features. If optional install fails, see https://yazi-rs.github.io/docs/installation/ or https://github.com/fastfetch-cli/fastfetch/releases. The installer targets the Linux home directory and does not intentionally change Windows settings. Review any custom symlinked home/config directories before running. Ubuntu package availability and ARM64 application support depend on upstream releases.
 
 ### Appearance and commands
 
@@ -291,6 +291,18 @@ Official documentation: [Docker Desktop WSL 2 integration](https://docs.docker.c
 - Playwright: after Node is installed, run `npm ci` and `npx playwright install --with-deps` inside your project. Keep projects under `~/projects`, not `/mnt/c`, when working primarily in Linux.
 - Postman Desktop stays on Windows; Postman CLI is installed in Ubuntu with `--dev`. Verify with `postman --version` and run an exported collection with `postman collection run collection.json`. See https://learning.postman.com/docs/postman-cli/postman-cli-installation/.
 
+### Betterleaks — secret scanning with `--dev`
+
+Betterleaks is available to all projects in this Ubuntu user account. It does not require Node, Go, Docker or a project-specific package installation. From a repository directory:
+
+```bash
+betterleaks --version
+betterleaks git . --offline  # scan committed Git history
+betterleaks fs . --offline   # scan files on disk, including uncommitted files
+```
+
+Use `--offline` for local-only credential detection without provider requests. Treat findings as sensitive and revoke or rotate exposed credentials; removing a secret from a working file does not erase it from Git history. Installing the CLI alone does not configure project-specific pre-commit hooks or CI.
+
 ### Verify
 
 ```bash
@@ -306,7 +318,7 @@ Try Ctrl+T, Ctrl+R, and `y` (quit with `q` and check `pwd`). The WSL installer i
 ### Post-installation checklist
 
 - [ ] Ubuntu is running on WSL 2 (`wsl --list --verbose` from Windows).
-- [ ] If you used `--dev`, run `node --version`, `npm --version`, `k6 version`, `opencode --version` and `postman --version` in Ubuntu and confirm each prints a version.
+- [ ] If you used `--dev`, run `node --version`, `npm --version`, `k6 version`, `opencode --version`, `postman --version` and `betterleaks --version` in Ubuntu and confirm each prints a version.
 - [ ] WSL installer completed; required tools are available and any optional missing tools are understood.
 - [ ] Zsh is the default shell and Oh My Posh, icons and custom commands work.
 - [ ] WezTerm launches a native WSL tab in the Linux home; splits and new tabs stay in Linux.
@@ -320,6 +332,6 @@ Try Ctrl+T, Ctrl+R, and `y` (quit with `q` and check `pwd`). The WSL installer i
 
 ### Updating an existing setup
 
-For an already configured Ubuntu environment, use `bash install-wsl.sh --config-only` (do not combine with `--dev`). Existing configuration is backed up before copying. A missing required tool in final validation yields a nonzero exit; optional Yazi and Fastfetch are reported without failing validation. For a missing required tool, reopen Zsh and check the tool if it is loaded only from your interactive shell. Use `bash install-wsl.sh --dev` if development packages (including Node LTS, k6, OpenCode or Postman CLI) are needed. Git attributes enforce LF on Git checkouts, not on arbitrary manual copies; keep shell files LF when editing on Windows.
+For an already configured Ubuntu environment, use `bash install-wsl.sh --config-only` (do not combine with `--dev`). Existing configuration is backed up before copying. A missing required tool in final validation yields a nonzero exit; optional Yazi and Fastfetch are reported without failing validation. For a missing required tool, reopen Zsh and check the tool if it is loaded only from your interactive shell. Use `bash install-wsl.sh --dev` if development packages (including Node LTS, k6, OpenCode, Postman CLI or Betterleaks) are needed. Git attributes enforce LF on Git checkouts, not on arbitrary manual copies; keep shell files LF when editing on Windows.
 
 For an existing Windows installation, use `-ConfigOnly` to install the updated WezTerm and Windows Terminal settings. To update only WezTerm, back up `$HOME\.wezterm.lua` and copy `wezterm/.wezterm.lua` into its place. Open a new native WSL tab via Alt+L to test splits. No need to reinstall Ubuntu.
