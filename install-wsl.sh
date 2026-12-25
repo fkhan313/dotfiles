@@ -83,6 +83,28 @@ if (( ! config_only )); then
             sudo apt-get install -y k6
         fi
 
+        # Install the standalone Betterleaks CLI for all WSL projects.
+        if ! command -v betterleaks >/dev/null; then
+            echo 'Installing Betterleaks...'
+            betterleaks_version=2.0.3
+            case "$arch" in
+                amd64) betterleaks_arch=x64 ;;
+                arm64) betterleaks_arch=arm64 ;;
+                *) echo "ERROR: Betterleaks binaries unavailable for $arch" >&2; exit 1 ;;
+            esac
+            betterleaks_archive="betterleaks_${betterleaks_version}_linux_${betterleaks_arch}.tar.gz"
+            betterleaks_url="https://github.com/betterleaks/betterleaks/releases/download/v${betterleaks_version}"
+            mkdir -p "$tmp/betterleaks"
+            curl -fsSL "$betterleaks_url/$betterleaks_archive" -o "$tmp/betterleaks/$betterleaks_archive"
+            curl -fsSL "$betterleaks_url/checksums.txt" -o "$tmp/betterleaks/checksums.txt"
+            (
+                cd "$tmp/betterleaks"
+                awk -v archive="$betterleaks_archive" '$2 == archive { print }' checksums.txt | sha256sum --check
+                tar -xzf "$betterleaks_archive" betterleaks
+            )
+            install -m 755 "$tmp/betterleaks/betterleaks" "$HOME/.local/bin/betterleaks"
+        fi
+
         # Pin the NVM installer; Node itself tracks the LTS line.
         if [[ ! -s "$HOME/.nvm/nvm.sh" ]]; then
             curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh -o "$tmp/nvm.sh"
@@ -124,7 +146,7 @@ for tool in "${optional_tools[@]}"; do
     if command -v "$tool" >/dev/null; then printf '  OK       %s\n' "$tool"; else printf '  OPTIONAL MISSING  %s\n' "$tool"; fi
 done
 if (( dev )); then
-    for tool in node npm k6 opencode postman; do
+    for tool in node npm k6 opencode postman betterleaks; do
         if command -v "$tool" >/dev/null; then printf '  OK       %s\n' "$tool"; else printf '  MISSING  %s\n' "$tool"; missing=1; fi
     done
 fi
