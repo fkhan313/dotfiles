@@ -31,7 +31,11 @@ dotfiles/
 
 ## Windows installation
 
-Install Microsoft App Installer if `winget --version` fails. Clone the repository or extract the trusted ZIP, review the scripts, and open Windows PowerShell as your normal user in the extracted `dotfiles` directory. Individual package installers may request elevation.
+Install or update Microsoft App Installer if `winget --version` fails. Clone the repository or extract the trusted ZIP and review the scripts. For a full installation, open **Windows PowerShell as administrator** using the same Windows account that will use the development environment, then change to the extracted `dotfiles` directory. Do not enter credentials for a different administrator account: user-scoped apps, fonts and settings would then target that account. Regular terminal tabs do not need to be elevated after setup.
+
+The installer checks elevation before attempting package installation, initializes and probes the WinGet community source with source agreement acceptance, and stops with a diagnostic if WinGet is unavailable or the source is not ready. A separate manual app installation should not be needed to accept agreements. If the check fails, open Microsoft App Installer/ensure it is updated, check your internet connection and review the log before retrying.
+
+The command below accepts WinGet source and application license agreements on your behalf and requests silent, non-interactive package installation. Review the package list and applicable agreements before running it. Third-party installers can still have exceptions; first-run application configuration is not automated.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -SetExecutionPolicy
@@ -46,24 +50,36 @@ Bypass applies to the installer process only. `-SetExecutionPolicy` explicitly s
 | `-ConfigOnly` | Copy settings only, no package/font/module installation or policy change |
 | `-SetExecutionPolicy` | Opt into RemoteSigned for PowerShell 7 |
 
-For an already configured Windows PC:
+For an already configured Windows PC, run the following from a regular, non-elevated PowerShell session:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -ConfigOnly
 ```
 
-The installer checks each winget package, skips installed packages, checks native exit codes, and reports failures in a summary. Existing Git configuration and global ignore rules are preserved. Other existing destination files are backed up under `%LOCALAPPDATA%\dotfiles\backups\<timestamp>-<PID>` before replacement; restore individual files from that directory if needed. Windows Terminal settings are replaced as a whole; review them first if you have customized profiles. PowerShell tabs in Windows Terminal open without elevation by default (`elevate: false`); use an elevated terminal only when needed. OneDrive-managed files can be backed up if accessible; filesystem links and directories are rejected. If a cloud file cannot be read, make it available locally and retry.
+The installer checks each WinGet package using the community source, skips installed packages without upgrading them, and distinguishes a package not being found from an unexpected lookup failure. It checks native exit codes and reports failures in a summary. If WSL package installation fails, Docker Desktop is not attempted until the issue is resolved. Existing Git configuration and global ignore rules are preserved. Other existing destination files are backed up under `%LOCALAPPDATA%\dotfiles\backups\<timestamp>-<PID>` before replacement; restore individual files from that directory if needed. Windows Terminal settings are replaced as a whole; review them first if you have customized profiles. PowerShell tabs in Windows Terminal open without elevation by default (`elevate: false`); use an elevated terminal only when needed. OneDrive-managed files can be backed up if accessible; filesystem links and directories are rejected. If a cloud file cannot be read, make it available locally and retry.
 
 PowerShell installation uses winget's default package type (which can be MSIX). The installer checks `pwsh.exe` on PATH and the standard WindowsApps execution alias and MSI locations, then verifies that PowerShell can launch before installing modules or setting the execution policy. If PowerShell is not found, reopen the terminal and check that its app execution alias is enabled, then rerun the installer.
 
-A `Restart required` status means installation needs a reboot to finish; `Pending` means reboot and rerun the installer. The summary returns exit code 1 for failures, 2 for pending installations without other failures, and 0 otherwise. If a restart is reported, reboot before checking tools or retrying.
+A `Restart required` or `Pending` status pauses installation before any remaining packages, Node setup, fonts, modules or configuration copy. The installer does not request an automatic reboot. Restart Windows and run the same installer command again as administrator; completed packages will be skipped. The summary returns exit code 1 for failures (including a failed preflight), 2 if a restart is required without other failures, and 0 when setup completes successfully. If both a failure and a reboot are reported, review the log and reboot before retrying.
+
+Each run writes a timestamped text log under `%LOCALAPPDATA%\dotfiles\logs\install-<timestamp>-<PID>.log`. The console prints its exact location. The log includes native command output, exit codes, package lookup results and the final status of each attempted step. WinGet's own diagnostic logs are also available via `winget --open-logs`.
+
+### Fresh Windows PC checklist
+
+- [ ] Windows Update completed; any existing pending restarts resolved.
+- [ ] Microsoft App Installer is installed and `winget --version` works.
+- [ ] Hardware virtualization is enabled for WSL 2 and Docker Desktop.
+- [ ] Trusted repository checkout/ZIP reviewed; full installer launched as administrator under the intended account.
+- [ ] Any requested reboot completed and the same installer rerun until the summary succeeds.
+- [ ] New terminal opened; app/tool versions and the profile verified.
+- [ ] WSL distribution installed/initialized separately and Docker Desktop first-run setup completed if needed.
 
 ## Apps
 
-`apps.json` is a winget export, so it holds package IDs only (no versions, keys or logins). To install just the apps on a machine:
+`apps.json` is a WinGet export, so it holds package IDs only (no versions, keys or logins). Prefer the full installer for a new PC. To install just the apps on a machine, run the following in elevated PowerShell under the intended account (this import does not enforce all of the full installer's silent-install and reboot handling):
 
 ```powershell
-winget import -i .\apps.json --accept-package-agreements --accept-source-agreements --ignore-unavailable
+winget import -i .\apps.json --accept-package-agreements --accept-source-agreements --disable-interactivity --no-upgrade --ignore-unavailable
 ```
 
 `--ignore-unavailable` skips any package winget can't find instead of stopping.
@@ -82,7 +98,7 @@ After the first run:
 - **zoxide:** it starts empty and learns the folders you visit. Use `cd` normally for a while, then `z <part-of-name>` to jump (`zi` for an interactive picker).
 - **Yazi:** type `y` to open it. When you quit, PowerShell changes to the folder you were browsing. Yazi uses `file.exe` from Git for Windows, and the profile points to it automatically. PDF previews in Yazi use `pdftoppm` from Poppler. If PDFs don't preview, check that `Get-Command pdftoppm` finds it in a new terminal.
 - **fzf / PSFzf:** `Ctrl+T` fuzzy-finds files, `Ctrl+R` fuzzy-searches history.
-- **Node:** The full Windows installer installs NVM for Windows and, if `node.exe` is not on PATH, installs and activates Node.js LTS using `nvm install lts` and `nvm use lts`. Existing active Node.js versions are preserved; the installer validates Node and npm without upgrading them. `-SkipApps` and `-ConfigOnly` do not run Node setup or validation. If NVM needs a restart, reboot and rerun the full installer. If activation fails due to permissions, reopen PowerShell as administrator using the same Windows account and run `nvm use lts`. Verify in a fresh terminal with `node --version` and `npm --version`. The Node segment in the prompt appears once Node is available.
+- **Node:** The full Windows installer installs NVM for Windows and, if `node.exe` is not on PATH, installs and activates Node.js LTS using `nvm install lts` and `nvm use lts`. Existing active Node.js versions are preserved; the installer validates Node and npm without upgrading them. `-SkipApps` and `-ConfigOnly` do not run Node setup or validation. If NVM needs a restart, reboot and rerun the full installer. If activation fails, review the installation log and confirm that the installer was elevated under the intended Windows account. If needed, run `nvm use lts` in an elevated PowerShell session under that account. Verify in a fresh terminal with `node --version` and `npm --version`. The Node segment in the prompt appears once Node is available.
 - **Docker Desktop:** needs WSL 2 and virtualization turned on in BIOS/UEFI. Restart and launch it once to finish setup.
 - **Ollama:** models aren't included. Pull them with `ollama pull <model>`.
 
@@ -138,7 +154,7 @@ Windows and WSL are separate environments. Keep Windows WezTerm, fonts, PowerShe
 
 ### First-time setup
 
-From Windows PowerShell (administrator if installation requires it):
+Installing the `Microsoft.WSL` package via the Windows installer is not the same as enabling all WSL 2 prerequisites or installing and initializing Ubuntu. For first-time WSL setup, open Windows PowerShell **as administrator** under the intended Windows account. If WSL or a distribution requires a restart, restart before continuing:
 
 ```powershell
 wsl --list --verbose
@@ -147,7 +163,7 @@ wsl --list --online
 wsl --install -d Ubuntu-24.04
 ```
 
-If you already have Ubuntu, keep it. For a new distribution, check `wsl --list --online` and choose the desired release. Finish the first-run username/password setup. Open the default distribution with `wsl --cd ~`, or choose its actual name in WezTerm Alt+L (for example, WSL: Ubuntu).
+If you already have Ubuntu, keep it. For a new distribution, check `wsl --list --online` and choose the desired release. Finish the interactive first-run username/password setup (this is intentionally not automated). Open the default distribution with `wsl --cd ~`, or choose its actual name in WezTerm Alt+L (for example, WSL: Ubuntu).
 
 Inside Ubuntu, copy or clone this repository into your Linux home directory, or navigate to the extracted Windows Downloads folder under `/mnt/c/Users/<username>/Downloads/`. The installer resolves paths relative to itself; no permanent checkout is required. For a fresh checkout in your Linux home (skip cloning if the repository is already present):
 
