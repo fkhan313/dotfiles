@@ -177,7 +177,7 @@ bash install-wsl.sh --dev
 zsh
 ```
 
-Omit `--dev` if you do not need Node.js, NVM, k6, OpenCode, Postman CLI or Betterleaks.
+Omit `--dev` if you do not need Node.js, NVM, k6, OpenCode, Postman CLI or Betterleaks. Run the Bash installer as your normal Ubuntu user, **not** with `sudo bash` and not as root. It validates sudo access before the package-installation stage and uses sudo only for system-level operations. Enter your Ubuntu password when requested; sudo authentication can expire during a long run.
 
 To make Zsh permanent, run `chsh -s "$(command -v zsh)"`, exit the shell and open a new WSL tab. To revert, run `chsh -s /bin/bash`. You can try Zsh without changing the default. WezTerm uses native WSL domains; choose a WSL entry from Alt+L to launch in the Linux home directory. Ctrl+V remains paste, not Zsh quoted-insert.
 
@@ -185,10 +185,19 @@ To make Zsh permanent, run `chsh -s "$(command -v zsh)"`, exit the shell and ope
 
 - `bash install-wsl.sh`: copy Linux configuration first, then install APT CLI tools and Oh My Posh and attempt Yazi and Fastfetch from upstream releases.
 - `bash install-wsl.sh --dev`: install Linux NVM, Node LTS, Grafana k6, OpenCode, Postman CLI and Betterleaks. Windows NVM is independent. If k6 is missing, the installer adds [Grafana’s signed APT repository](https://grafana.com/docs/k6/latest/set-up/install-k6/) so Ubuntu can install and update k6. If OpenCode is not on PATH, the installer downloads and runs the [official OpenCode v2 installer](https://opencode.ai/docs/) without modifying shell configuration. OpenCode is installed to `~/.opencode/bin`, which the managed Zsh configuration adds to PATH independently of NVM. Update it with `opencode upgrade`. If `postman` is not on PATH, the [official Postman CLI installer](https://learning.postman.com/docs/postman-cli/postman-cli-installation/) installs it under `~/.local`, independently of NVM and without changing shell startup files. The script isolates upstream coding-agent instruction changes in the temporary installer directory. Update Postman CLI with `postman update`. Betterleaks is installed from the [official v2.0.3 release](https://github.com/betterleaks/betterleaks/releases/tag/v2.0.3) into `~/.local/bin` after checking the archive against the release SHA-256 checksums. Existing installations on PATH are preserved; to update, review the newer upstream release and replace the binary through a trusted installation method.
-- `bash install-wsl.sh --config-only`: copy configuration only (requires tools already installed).
-- Configuration is copied before package installation, so an unhandled package or download failure leaves the managed configuration in place. The installer still exits nonzero on such failures; fix the cause and rerun it (with `--dev` if needed) to finish installing tools.
+- `bash install-wsl.sh --config-only`: copy configuration only (requires tools already installed). No sudo validation or APT commands are run.
+- Configuration is copied before package installation, so an unhandled sudo, package or download failure leaves the managed configuration in place. Before installing the core packages, the script refreshes APT sources (repository refresh errors are fatal) and checks each package in `linux/packages.txt` for an installation candidate. If any are missing, the bulk installation is not attempted; review the named packages and your Ubuntu release, architecture and enabled repositories. The k6 candidate is checked after its signed repository is configured.
+- APT installations use `-y` and `DEBIAN_FRONTEND=noninteractive` only for the individual installation commands. This requests default answers to package configuration questions without changing debconf settings system-wide. Sudo authentication, prompts outside debconf (including third-party installer behavior), first-run Ubuntu setup and shell changes are not bypassed.
+- Required setup failures produce a nonzero exit with the failed stage and, for command errors, the line and exit code. Optional Yazi and Fastfetch failures still warn and continue. Fix the cause and rerun the same installer command (with `--dev` if needed). Existing managed configuration is backed up on each run.
+- A timestamped log is saved in `~/.local/state/dotfiles/logs/install-<timestamp>-<PID>.log` for each run that passes argument, normal-user and Ubuntu checks. The console prints the exact path and displays both output streams. Logs can contain local paths and diagnostic information; review before sharing. The installer does not trace shell commands or store sudo passwords.
 - Existing Linux configuration is backed up in `~/.local/state/dotfiles/backups/`. Existing Git config and global ignore file are preserved; for a fresh Linux home the repository Git identity is copied. Local shell overrides belong in `~/.config/dotfiles/local.zsh`.
 - Downloads use upstream release URLs and are generally not pinned or checksum-verified. The NVM installer version is pinned; Betterleaks is pinned and its archive is checksum-verified against the upstream release manifest. Review installer before running. APT versions may be older than Windows versions; in particular Yazi may require newer fzf or fd for certain features. If optional install fails, see https://yazi-rs.github.io/docs/installation/ or https://github.com/fastfetch-cli/fastfetch/releases. The installer targets the Linux home directory and does not intentionally change Windows settings. Review any custom symlinked home/config directories before running. Ubuntu package availability and ARM64 application support depend on upstream releases.
+
+To find the latest installer log:
+
+```bash
+ls -lt ~/.local/state/dotfiles/logs/
+```
 
 ### Appearance and commands
 
