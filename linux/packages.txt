@@ -19,6 +19,6 @@ zsh-syntax-highlighting
 python3
 jq
 ffmpeg
-p7zip-full
+7zip
 imagemagick
 gh
