@@ -2,6 +2,7 @@
 .SYNOPSIS
     Configure Windows 11 PowerShell 7, Oh My Posh, Windows Terminal and WezTerm.
 .DESCRIPTION
+    Full installation requires elevation under the intended Windows account.
     -ConfigOnly copies settings without package installation or policy changes.
     -SetExecutionPolicy explicitly opts into CurrentUser RemoteSigned in PowerShell 7.
 #>
@@ -9,14 +10,47 @@ param([switch]$Fastfetch, [switch]$SkipApps, [switch]$ConfigOnly, [switch]$SetEx
 $ErrorActionPreference = 'Stop'
 $repo = $PSScriptRoot
 if ($ConfigOnly -and ($Fastfetch -or $SetExecutionPolicy)) { throw '-ConfigOnly cannot be combined with -Fastfetch or -SetExecutionPolicy.' }
-$backup = Join-Path $env:LOCALAPPDATA ('dotfiles\backups\' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff') + '-' + $PID)
+$runId = (Get-Date -Format 'yyyyMMdd-HHmmss-fff') + '-' + $PID
+$backup = Join-Path $env:LOCALAPPDATA ('dotfiles\backups\' + $runId)
+$logDir = Join-Path $env:LOCALAPPDATA 'dotfiles\logs'
+New-Item -ItemType Directory -Path $logDir -Force | Out-Null
+$logPath = Join-Path $logDir ("install-$runId.log")
 $results = New-Object 'System.Collections.Generic.List[object]'
 $installNode = $false
-$nodeDeferred = $false
 $pwsh = $null
+function Write-InstallLog([string]$Message) {
+    Add-Content -LiteralPath $logPath -Encoding UTF8 -Value ("[{0:yyyy-MM-dd HH:mm:ss}] {1}" -f (Get-Date), $Message)
+}
+Write-Host "Installation log: $logPath"
+Write-InstallLog "Starting setup (ConfigOnly=$ConfigOnly, SkipApps=$SkipApps, Fastfetch=$Fastfetch, SetExecutionPolicy=$SetExecutionPolicy)"
 function Report($Name, $Status, $Detail = '') {
     $results.Add([pscustomobject]@{ Item=$Name; Status=$Status; Detail=$Detail })
+    Write-InstallLog "$Name | $Status | $Detail"
     if ($Status -eq 'Failed') { Write-Warning "$Name : $Detail" }
+}
+function Complete-Setup {
+    $results | Format-Table -AutoSize | Out-Host
+    Write-Host "Backup location (if files replaced): $backup"
+    Write-Host "Installation log: $logPath"
+    $needsRestart = ($results.Status -contains 'Restart required') -or ($results.Status -contains 'Pending')
+    if ($needsRestart) { Write-Warning 'Restart Windows, then rerun the same installer command to finish setup.' }
+    if ($results.Status -contains 'Failed') {
+        Write-Warning 'Setup completed with failures. Review the summary and log before retrying.'
+        Write-InstallLog 'Setup exited with failures (1).'
+        return 1
+    }
+    if ($needsRestart) {
+        Write-InstallLog 'Setup paused pending restart (2).'
+        return 2
+    }
+    Write-Host 'Configuration complete. Open a new terminal and verify tools and profile.' -ForegroundColor Green
+    Write-InstallLog 'Setup completed (0).'
+    return 0
+}
+function Test-Administrator {
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $principal = [Security.Principal.WindowsPrincipal]::new($identity)
+    return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 }
 function Update-SessionPath {
     $machine = [Environment]::GetEnvironmentVariable('Path', 'Machine')
@@ -45,19 +79,31 @@ function Find-PowerShell7 {
     }
     return $null
 }
-function Invoke-CheckedNative {
-    param([string]$Name,[string]$Exe,[string[]]$Arguments,[switch]$Winget)
+function Invoke-LoggedNative {
+    param([string]$Exe,[string[]]$Arguments,[switch]$Quiet)
     $previousPreference = $ErrorActionPreference
     try {
-        # Handle exit codes consistently in Windows PowerShell and PowerShell 7.
+        # Keep native exit handling consistent in Windows PowerShell and PowerShell 7.
         $PSNativeCommandUseErrorActionPreference = $false
         if (-not (Get-Command $Exe -ErrorAction SilentlyContinue)) { throw "Executable not found: $Exe" }
+        Write-InstallLog "Running: $Exe $($Arguments -join ' ')"
         $ErrorActionPreference = 'Continue'
         $global:LASTEXITCODE = $null
-        & $Exe @Arguments | Out-Host
-        $ErrorActionPreference = $previousPreference
+        & $Exe @Arguments 2>&1 | ForEach-Object {
+            Write-InstallLog ([string]$_)
+            if (-not $Quiet) { $_ | Out-Host }
+        }
         $code = $global:LASTEXITCODE
+        $ErrorActionPreference = $previousPreference
         if ($null -eq $code) { throw 'Native command did not return an exit code.' }
+        Write-InstallLog "Exit code: $code"
+        return $code
+    } finally { $ErrorActionPreference = $previousPreference }
+}
+function Invoke-CheckedNative {
+    param([string]$Name,[string]$Exe,[string[]]$Arguments,[switch]$Winget)
+    try {
+        $code = Invoke-LoggedNative -Exe $Exe -Arguments $Arguments
         if ($code -eq 0) { Report $Name 'OK' }
         elseif ($Winget -and $code -eq -1978335189) { Report $Name 'Skipped' 'No applicable upgrade' }
         elseif ($Winget -and $code -in @(-1978335135, -1978334963)) { Report $Name 'Skipped' 'Already installed' }
@@ -65,7 +111,40 @@ function Invoke-CheckedNative {
         elseif ($Winget -and $code -eq -1978334966) { Report $Name 'Pending' 'Restart Windows, then rerun installation' }
         else { Report $Name 'Failed' "Exit code $code" }
     } catch { Report $Name 'Failed' $_.Exception.Message }
-    finally { $ErrorActionPreference = $previousPreference }
+}
+function Initialize-Winget {
+    if (-not (Get-Command winget -CommandType Application -ErrorAction SilentlyContinue)) {
+        Report 'WinGet readiness' 'Failed' 'Install or update Microsoft App Installer, reopen PowerShell, then rerun.'
+        return $false
+    }
+    try {
+        $code = Invoke-LoggedNative -Exe 'winget' -Arguments @('--version')
+        if ($code -ne 0) { throw "WinGet could not start (exit code $code). Install or update Microsoft App Installer." }
+        # A read-only query opens the community source and accepts its first-use
+        # agreements before we start installing anything. Do not query msstore.
+        $code = Invoke-LoggedNative -Exe 'winget' -Arguments @('search','--id','Microsoft.PowerShell','--exact','--source','winget','--accept-source-agreements','--disable-interactivity')
+        if ($code -ne 0) { throw "WinGet community source is not ready (exit code $code). Check the log, internet connection and App Installer; retry after resolving the error." }
+        Report 'WinGet readiness' 'OK' 'Community source accessible and source agreements accepted'
+        return $true
+    } catch {
+        Report 'WinGet readiness' 'Failed' $_.Exception.Message
+        return $false
+    }
+}
+function Install-WingetPackage([string]$Id) {
+    try {
+        $code = Invoke-LoggedNative -Exe 'winget' -Arguments @('list','--id',$Id,'--exact','--source','winget','--accept-source-agreements','--disable-interactivity') -Quiet
+        if ($code -eq 0) {
+            Report $Id 'Skipped' 'Already installed'
+            return
+        }
+        # 0x8A150014 = NO_APPLICATIONS_FOUND, not a generic lookup failure.
+        if ($code -ne -1978335212) {
+            Report $Id 'Failed' "WinGet installed-package lookup failed (exit code $code); see log. Installation not attempted."
+            return
+        }
+        Invoke-CheckedNative -Name $Id -Exe 'winget' -Arguments @('install','--id',$Id,'--exact','--source','winget','--silent','--disable-interactivity','--accept-package-agreements','--accept-source-agreements','--no-upgrade') -Winget
+    } catch { Report $Id 'Failed' $_.Exception.Message }
 }
 function Initialize-NodeLts {
     # Preserve an existing Node executable/version, even if it was not installed by NVM.
@@ -101,7 +180,12 @@ function Copy-WithBackup {
     } catch { Report $Key 'Failed' $_.Exception.Message }
 }
 if (-not $ConfigOnly) {
-    if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { throw 'winget is required. Install Microsoft App Installer first.' }
+    if (-not (Test-Administrator)) {
+        Report 'Administrator privileges' 'Failed' 'Open Windows PowerShell as administrator using your intended Windows user account, then rerun the same command. -ConfigOnly does not require elevation.'
+        exit (Complete-Setup)
+    }
+    Report 'Administrator privileges' 'OK'
+    if (-not (Initialize-Winget)) { exit (Complete-Setup) }
     $apps = @('Microsoft.PowerShell','Microsoft.WindowsTerminal','JanDeDobbeleer.OhMyPosh')
     if ($Fastfetch) { $apps += 'Fastfetch-cli.Fastfetch' }
     if (-not $SkipApps) {
@@ -110,18 +194,19 @@ if (-not $ConfigOnly) {
     } else { Report 'apps.json' 'Skipped' '-SkipApps' }
     $installNode = $apps -contains 'CoreyButler.NVMforWindows'
     foreach ($id in ($apps | Select-Object -Unique)) {
-        # list --exact returns success for installed packages; do not upgrade them implicitly.
-        $PSNativeCommandUseErrorActionPreference = $false
-        $previousPreference = $ErrorActionPreference
-        $found = $false
-        try {
-            $ErrorActionPreference = 'Continue'
-            $global:LASTEXITCODE = $null
-            & winget list --id $id -e --accept-source-agreements *> $null
-            $found = ($null -ne $global:LASTEXITCODE -and $global:LASTEXITCODE -eq 0)
-        } finally { $ErrorActionPreference = $previousPreference }
-        if ($found) { Report $id 'Skipped' 'Already installed'; continue }
-        Invoke-CheckedNative -Name $id -Exe 'winget' -Arguments @('install','--id',$id,'-e','--accept-package-agreements','--accept-source-agreements') -Winget
+        # Docker Desktop uses WSL 2 in this setup. Do not attempt a dependent
+        # installation when the WSL package failed to install.
+        if ($id -eq 'Docker.DockerDesktop' -and ($results | Where-Object { $_.Item -eq 'Microsoft.WSL' -and $_.Status -eq 'Failed' })) {
+            Report $id 'Failed' 'Not attempted because Microsoft.WSL failed; resolve WSL and rerun.'
+            continue
+        }
+        Install-WingetPackage $id
+        if ($results[$results.Count - 1].Status -in @('Restart required','Pending')) {
+            # Do not allow downstream applications/configuration to run before
+            # the package requesting a reboot has finished installing.
+            Report 'Remaining setup' 'Pending' 'Restart Windows and rerun the same command; installed packages will be skipped.'
+            exit (Complete-Setup)
+        }
     }
     if ($installNode) {
         # Newly installed NVM sets these in the registry; refresh the current process
@@ -136,12 +221,7 @@ if (-not $ConfigOnly) {
     }
     Update-SessionPath
     if ($installNode) {
-        if ($results | Where-Object { $_.Item -eq 'CoreyButler.NVMforWindows' -and $_.Status -in @('Restart required','Pending') }) {
-            $nodeDeferred = $true
-            Report 'Node.js setup' 'Pending' 'Restart Windows and rerun the full installer'
-        } else {
-            Initialize-NodeLts
-        }
+        Initialize-NodeLts
     }
     foreach ($font in 'Meslo','JetBrainsMono') {
         Invoke-CheckedNative -Name "Font $font" -Exe 'oh-my-posh' -Arguments @('font','install',$font)
@@ -149,7 +229,7 @@ if (-not $ConfigOnly) {
     $pwsh = Find-PowerShell7
     if ($pwsh) {
         foreach ($module in 'Terminal-Icons','PSFzf') {
-            Invoke-CheckedNative -Name "Module $module" -Exe $pwsh -Arguments @('-NoProfile','-Command',("`$ErrorActionPreference = 'Stop'; if (-not (Get-Module -ListAvailable -Name '{0}')) {{ Install-Module '{0}' -Scope CurrentUser -Force }}" -f $module))
+            Invoke-CheckedNative -Name "Module $module" -Exe $pwsh -Arguments @('-NoProfile','-NonInteractive','-Command',("`$ErrorActionPreference = 'Stop'; if (-not (Get-Module -ListAvailable -Name '{0}')) {{ Install-Module '{0}' -Repository PSGallery -Scope CurrentUser -Force -AcceptLicense -Confirm:`$false }}" -f $module))
         }
     } else { Report 'PowerShell 7 modules' 'Failed' 'pwsh not found; reopen terminal and retry' }
 } else { Report 'Packages and fonts' 'Skipped' '-ConfigOnly' }
@@ -164,7 +244,7 @@ Copy-WithBackup "$repo\git\.gitignore_global" (Join-Path $HOME '.gitignore_globa
 Copy-WithBackup "$repo\wezterm\.wezterm.lua" (Join-Path $HOME '.wezterm.lua') 'wezterm\.wezterm.lua'
 if ($SetExecutionPolicy) {
     if (-not $pwsh) { Report 'PowerShell 7 execution policy' 'Failed' 'pwsh not found; reopen terminal and retry' }
-    else { Invoke-CheckedNative -Name 'PowerShell 7 execution policy' -Exe $pwsh -Arguments @('-NoProfile','-Command',"`$ErrorActionPreference = 'Stop'; Set-ExecutionPolicy -Scope CurrentUser RemoteSigned -Force; if ((Get-ExecutionPolicy) -notin @('RemoteSigned','Unrestricted','Bypass')) { throw 'Effective policy remains restrictive.' }") }
+    else { Invoke-CheckedNative -Name 'PowerShell 7 execution policy' -Exe $pwsh -Arguments @('-NoProfile','-NonInteractive','-Command',"`$ErrorActionPreference = 'Stop'; Set-ExecutionPolicy -Scope CurrentUser RemoteSigned -Force; if ((Get-ExecutionPolicy) -notin @('RemoteSigned','Unrestricted','Bypass')) { throw 'Effective policy remains restrictive.' }") }
 } else { Report 'Execution policy' 'Skipped' 'Unchanged; opt in with -SetExecutionPolicy if needed' }
 Update-SessionPath
 foreach ($tool in 'pwsh','oh-my-posh','wezterm','git','fzf','fd','rg','zoxide','yazi','nvim') {
@@ -172,15 +252,9 @@ foreach ($tool in 'pwsh','oh-my-posh','wezterm','git','fzf','fd','rg','zoxide','
     elseif ($tool -in @('pwsh','oh-my-posh')) { Report "PATH: $tool" 'Failed' 'Not found; reopen terminal and check' }
     else { Report "PATH: $tool" 'Check' 'Not found; optional tool or PATH refresh needed' }
 }
-if ($installNode -and -not $nodeDeferred) {
+if ($installNode) {
     Invoke-CheckedNative -Name 'Node.js validation' -Exe 'node.exe' -Arguments @('--version')
     # npm.cmd avoids PowerShell execution-policy restrictions on npm.ps1.
     Invoke-CheckedNative -Name 'npm validation' -Exe 'npm.cmd' -Arguments @('--version')
 }
-$results | Format-Table -AutoSize | Out-Host
-Write-Host "Backup location (if files replaced): $backup"
-if (($results.Status -contains 'Restart required') -or ($results.Status -contains 'Pending')) { Write-Warning 'Restart Windows before verifying tools or rerunning the installer. Pending packages must be retried.' }
-if ($results.Status -contains 'Failed') { Write-Warning 'Setup completed with failures. Review the summary before retrying.'; exit 1 }
-if ($results.Status -contains 'Pending') { exit 2 }
-if ($results.Status -contains 'Restart required') { exit 0 }
-Write-Host 'Configuration complete. Open a new terminal and verify tools and profile.' -ForegroundColor Green
+exit (Complete-Setup)
