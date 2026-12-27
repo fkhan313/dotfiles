@@ -80,12 +80,24 @@ function Find-PowerShell7 {
     return $null
 }
 function Invoke-LoggedNative {
-    param([string]$Exe,[string[]]$Arguments,[switch]$Quiet)
+    param([string]$Exe,[string[]]$Arguments,[switch]$Quiet,[switch]$Utf8Output)
     $previousPreference = $ErrorActionPreference
+    $previousEncoding = $null
     try {
         # Keep native exit handling consistent in Windows PowerShell and PowerShell 7.
         $PSNativeCommandUseErrorActionPreference = $false
         if (-not (Get-Command $Exe -ErrorAction SilentlyContinue)) { throw "Executable not found: $Exe" }
+        if ($Utf8Output) {
+            # PowerShell decodes redirected native stdout/stderr using Console.OutputEncoding.
+            # Oh My Posh emits UTF-8; do not change the encoding for other native tools.
+            try {
+                $previousEncoding = [Console]::OutputEncoding
+                [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+            } catch {
+                Write-InstallLog "Could not set UTF-8 console output for $Exe : $($_.Exception.Message)"
+                Write-Warning "Could not set UTF-8 console output for $Exe; continuing."
+            }
+        }
         Write-InstallLog "Running: $Exe $($Arguments -join ' ')"
         $ErrorActionPreference = 'Continue'
         $global:LASTEXITCODE = $null
@@ -98,12 +110,21 @@ function Invoke-LoggedNative {
         if ($null -eq $code) { throw 'Native command did not return an exit code.' }
         Write-InstallLog "Exit code: $code"
         return $code
-    } finally { $ErrorActionPreference = $previousPreference }
+    } finally {
+        $ErrorActionPreference = $previousPreference
+        if ($null -ne $previousEncoding) {
+            try { [Console]::OutputEncoding = $previousEncoding }
+            catch {
+                Write-InstallLog "Could not restore console output encoding: $($_.Exception.Message)"
+                Write-Warning 'Could not restore console output encoding.'
+            }
+        }
+    }
 }
 function Invoke-CheckedNative {
-    param([string]$Name,[string]$Exe,[string[]]$Arguments,[switch]$Winget)
+    param([string]$Name,[string]$Exe,[string[]]$Arguments,[switch]$Winget,[switch]$Utf8Output)
     try {
-        $code = Invoke-LoggedNative -Exe $Exe -Arguments $Arguments
+        $code = Invoke-LoggedNative -Exe $Exe -Arguments $Arguments -Utf8Output:$Utf8Output
         if ($code -eq 0) { Report $Name 'OK' }
         elseif ($Winget -and $code -eq -1978335189) { Report $Name 'Skipped' 'No applicable upgrade' }
         elseif ($Winget -and $code -in @(-1978335135, -1978334963)) { Report $Name 'Skipped' 'Already installed' }
@@ -111,6 +132,46 @@ function Invoke-CheckedNative {
         elseif ($Winget -and $code -eq -1978334966) { Report $Name 'Pending' 'Restart Windows, then rerun installation' }
         else { Report $Name 'Failed' "Exit code $code" }
     } catch { Report $Name 'Failed' $_.Exception.Message }
+}
+function Set-PowerShell7UserPolicy([string]$PowerShellExe) {
+    $name = 'PowerShell 7 execution policy'
+    # The installer's -ExecutionPolicy Bypass is stored in a process environment
+    # variable and otherwise propagates to pwsh. Remove it only for this child
+    # invocation to inspect the policy that a fresh session will actually use.
+    $previousPolicy = [Environment]::GetEnvironmentVariable('PSExecutionPolicyPreference', 'Process')
+    $policyCommand = @'
+$ErrorActionPreference = 'Stop'
+if ((Get-ExecutionPolicy -Scope CurrentUser) -ne 'RemoteSigned') {
+    try {
+        Set-ExecutionPolicy -Scope CurrentUser RemoteSigned -Force
+    } catch {
+        # A higher-priority policy can still report an override after saving.
+        # Only continue if the requested CurrentUser setting was actually saved.
+        if ((Get-ExecutionPolicy -Scope CurrentUser) -ne 'RemoteSigned') { throw }
+        Write-Warning 'CurrentUser policy was saved; checking the effective policy.'
+    }
+}
+$currentUser = Get-ExecutionPolicy -Scope CurrentUser
+$effectivePolicy = Get-ExecutionPolicy
+Write-Output ('CurrentUser: {0}; Effective: {1}' -f $currentUser, $effectivePolicy)
+if ($currentUser -ne 'RemoteSigned') { throw 'CurrentUser execution policy was not saved as RemoteSigned.' }
+if ($effectivePolicy -notin @('RemoteSigned','Unrestricted','Bypass')) {
+    Get-ExecutionPolicy -List | Out-Host
+    throw 'Effective policy remains restrictive. Review higher-priority policies; do not override Group Policy.'
+}
+exit 0
+'@
+    try {
+        [Environment]::SetEnvironmentVariable('PSExecutionPolicyPreference', $null, 'Process')
+        # Encode the inline command to avoid Windows PowerShell 5.1 native
+        # quoting issues with multi-line commands.
+        $encodedCommand = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($policyCommand))
+        Write-InstallLog 'Verifying CurrentUser and effective PowerShell 7 policies without the inherited process override.'
+        Invoke-CheckedNative -Name $name -Exe $PowerShellExe -Arguments @('-NoProfile','-NonInteractive','-EncodedCommand',$encodedCommand) -Utf8Output
+    } catch { Report $name 'Failed' $_.Exception.Message }
+    finally {
+        [Environment]::SetEnvironmentVariable('PSExecutionPolicyPreference', $previousPolicy, 'Process')
+    }
 }
 function Initialize-Winget {
     if (-not (Get-Command winget -CommandType Application -ErrorAction SilentlyContinue)) {
@@ -224,7 +285,7 @@ if (-not $ConfigOnly) {
         Initialize-NodeLts
     }
     foreach ($font in 'Meslo','JetBrainsMono') {
-        Invoke-CheckedNative -Name "Font $font" -Exe 'oh-my-posh' -Arguments @('font','install',$font)
+        Invoke-CheckedNative -Name "Font $font" -Exe 'oh-my-posh' -Arguments @('font','install',$font) -Utf8Output
     }
     $pwsh = Find-PowerShell7
     if ($pwsh) {
@@ -244,7 +305,7 @@ Copy-WithBackup "$repo\git\.gitignore_global" (Join-Path $HOME '.gitignore_globa
 Copy-WithBackup "$repo\wezterm\.wezterm.lua" (Join-Path $HOME '.wezterm.lua') 'wezterm\.wezterm.lua'
 if ($SetExecutionPolicy) {
     if (-not $pwsh) { Report 'PowerShell 7 execution policy' 'Failed' 'pwsh not found; reopen terminal and retry' }
-    else { Invoke-CheckedNative -Name 'PowerShell 7 execution policy' -Exe $pwsh -Arguments @('-NoProfile','-NonInteractive','-Command',"`$ErrorActionPreference = 'Stop'; Set-ExecutionPolicy -Scope CurrentUser RemoteSigned -Force; if ((Get-ExecutionPolicy) -notin @('RemoteSigned','Unrestricted','Bypass')) { throw 'Effective policy remains restrictive.' }") }
+    else { Set-PowerShell7UserPolicy -PowerShellExe $pwsh }
 } else { Report 'Execution policy' 'Skipped' 'Unchanged; opt in with -SetExecutionPolicy if needed' }
 Update-SessionPath
 foreach ($tool in 'pwsh','oh-my-posh','wezterm','git','fzf','fd','rg','zoxide','yazi','nvim') {
