@@ -64,6 +64,20 @@ A `Restart required` or `Pending` status pauses installation before any remainin
 
 Each run writes a timestamped text log under `%LOCALAPPDATA%\dotfiles\logs\install-<timestamp>-<PID>.log`. The console prints its exact location. The log includes native command output, exit codes, package lookup results and the final status of each attempted step. WinGet's own diagnostic logs are also available via `winget --open-logs`.
 
+### Project directories
+
+The full Windows installer (including `-SkipApps`) creates the following directories under the intended Windows user's home directory (`$HOME\projects`). The standard and `--dev` Ubuntu installers create the same layout under the normal Linux user's home (`~/projects`):
+
+```text
+projects/
+├── playwright/
+├── k6/
+├── devops/
+└── postman/
+```
+
+Only missing directories are created. Existing directories and project files are not replaced or modified. Configuration-only modes do not create project directories. Keep native Windows and WSL project workspaces separate.
+
 ### Fresh Windows PC checklist
 
 - [ ] Windows Update completed; any existing pending restarts resolved.
@@ -72,6 +86,7 @@ Each run writes a timestamped text log under `%LOCALAPPDATA%\dotfiles\logs\insta
 - [ ] Trusted repository checkout/ZIP reviewed; full installer launched as administrator under the intended account.
 - [ ] Any requested reboot completed and the same installer rerun until the summary succeeds.
 - [ ] New terminal opened; app/tool versions and the profile verified.
+- [ ] Windows project directories exist under `$HOME\projects`.
 - [ ] WSL distribution installed/initialized separately and Docker Desktop first-run setup completed if needed.
 
 ## Apps
@@ -185,9 +200,9 @@ To make Zsh permanent, run `chsh -s "$(command -v zsh)"`, exit the shell and ope
 
 ### Installer options and scope
 
-- `bash install-wsl.sh`: copy Linux configuration first, then install APT CLI tools and Oh My Posh and attempt Yazi and Fastfetch from upstream releases.
+- `bash install-wsl.sh`: copy Linux configuration first, create project directories, then install APT CLI tools and Oh My Posh and attempt Yazi and Fastfetch from upstream releases.
 - `bash install-wsl.sh --dev`: install Linux NVM, Node LTS, Grafana k6, OpenCode, Postman CLI and Betterleaks. Windows NVM is independent. If k6 is missing, the installer adds [Grafana’s signed APT repository](https://grafana.com/docs/k6/latest/set-up/install-k6/) so Ubuntu can install and update k6. If OpenCode is not on PATH, the installer downloads and runs the [official OpenCode v2 installer](https://opencode.ai/docs/) without modifying shell configuration. OpenCode is installed to `~/.opencode/bin`, which the managed Zsh configuration adds to PATH independently of NVM. Update it with `opencode upgrade`. If `postman` is not on PATH, the [official Postman CLI installer](https://learning.postman.com/docs/postman-cli/postman-cli-installation/) installs it under `~/.local`, independently of NVM and without changing shell startup files. The script isolates upstream coding-agent instruction changes in the temporary installer directory. Update Postman CLI with `postman update`. Betterleaks is installed from the [official v2.0.3 release](https://github.com/betterleaks/betterleaks/releases/tag/v2.0.3) into `~/.local/bin` after checking the archive against the release SHA-256 checksums. Existing installations on PATH are preserved; to update, review the newer upstream release and replace the binary through a trusted installation method.
-- `bash install-wsl.sh --config-only`: copy configuration only (requires tools already installed). No sudo validation or APT commands are run.
+- `bash install-wsl.sh --config-only`: copy configuration only (requires tools already installed). No project directories, sudo validation or APT commands.
 - Configuration is copied before package installation, so an unhandled sudo, package or download failure leaves the managed configuration in place. Before installing the core packages, the script refreshes APT sources (repository refresh errors are fatal) and checks each package in `linux/packages.txt` for an installation candidate. If any are missing, the bulk installation is not attempted; review the named packages and your Ubuntu release, architecture and enabled repositories. The k6 candidate is checked after its signed repository is configured.
 - APT installations use `-y` and `DEBIAN_FRONTEND=noninteractive` only for the individual installation commands. This requests default answers to package configuration questions without changing debconf settings system-wide. Sudo authentication, prompts outside debconf (including third-party installer behavior), first-run Ubuntu setup and shell changes are not bypassed.
 - Required setup failures produce a nonzero exit with the failed stage and, for command errors, the line and exit code. Optional Yazi and Fastfetch failures still warn and continue. Fix the cause and rerun the same installer command (with `--dev` if needed). Existing managed configuration is backed up on each run.
@@ -226,10 +241,10 @@ Close and reopen WezTerm, press Alt+L, and choose the native WSL entry (for exam
 
 Keep projects that use Linux Git, Node.js, Playwright or Linux containers in Ubuntu's native filesystem rather than `/mnt/c`. This generally improves file I/O and file-watcher performance and provides native Linux permissions.
 
-Inside Ubuntu:
+The standard and development installers create the four project directories automatically. To create them manually if needed, run inside Ubuntu:
 
 ```bash
-mkdir -p ~/projects
+mkdir -p ~/projects/{playwright,k6,devops,postman}
 cd ~/projects
 pwd
 ```
@@ -349,7 +364,7 @@ Try Ctrl+T, Ctrl+R, and `y` (quit with `q` and check `pwd`). The WSL installer i
 - [ ] WSL installer completed; required tools are available and any optional missing tools are understood.
 - [ ] Zsh is the default shell and Oh My Posh, icons and custom commands work.
 - [ ] WezTerm launches a native WSL tab in the Linux home; splits and new tabs stay in Linux.
-- [ ] Linux projects directory (`~/projects`) exists.
+- [ ] Linux project directories (`~/projects/{playwright,k6,devops,postman}`) exist.
 - [ ] GitHub CLI is installed (`gh --version`).
 - [ ] GitHub authentication is configured (`gh auth login`, `gh auth setup-git`) and verified (`gh auth status`).
 - [ ] VS Code WSL extension is installed and a Linux project opens with the WSL remote indicator.
