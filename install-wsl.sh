@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Ubuntu / WSL2. Run as the normal Linux user, never as root.
-set -euo pipefail
+set -Eeuo pipefail
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 config_only=0; dev=0
 for arg in "$@"; do
@@ -14,7 +14,69 @@ done
 [[ $EUID -ne 0 ]] || { echo 'Run as your normal Ubuntu user, not root.'; exit 1; }
 . /etc/os-release
 [[ ${ID:-} == ubuntu ]] || { echo 'This installer currently supports Ubuntu only.'; exit 1; }
-backup="$HOME/.local/state/dotfiles/backups/$(date +%Y%m%d-%H%M%S)-$$"
+run_id="$(date +%Y%m%d-%H%M%S)-$$"
+backup="$HOME/.local/state/dotfiles/backups/$run_id"
+log_dir="$HOME/.local/state/dotfiles/logs"
+log_file="$log_dir/install-$run_id.log"
+mkdir -p -- "$log_dir"
+# Restrict the log file without changing permissions of installed tools/configs.
+(umask 077; : > "$log_file")
+# Keep both streams visible and write them to the log; never enable shell tracing.
+exec 3>&1 4>&2
+exec > >(tee -a "$log_file" >&3) 2>&1
+log_pid=$!
+tmp=''
+stage='configuration'
+report_error() {
+    local code=$1 line=$2 command=$3
+    printf 'ERROR: %s failed (line %s, exit %s): %s\n' "$stage" "$line" "$code" "$command" >&2
+}
+finish() {
+    local code=$?
+    trap - EXIT ERR
+    if [[ -n "$tmp" ]]; then
+        rm -rf -- "$tmp" || echo 'WARNING: Could not remove temporary download directory.' >&2
+    fi
+    if (( code != 0 )); then
+        printf 'Setup stopped during %s (exit %s). Review the log and rerun after resolving the problem.\n' "$stage" "$code" >&2
+    fi
+    printf 'Installation log: %s\n' "$log_file"
+    # Close the log pipe and wait for tee to flush before returning the exit code.
+    exec 1>&3 2>&4 3>&- 4>&-
+    if ! wait "$log_pid"; then
+        echo "ERROR: Could not complete installation log: $log_file" >&2
+        if (( code == 0 )); then code=1; fi
+    fi
+    exit "$code"
+}
+trap 'report_error "$?" "$LINENO" "$BASH_COMMAND"' ERR
+trap finish EXIT
+printf 'Starting Ubuntu setup (config-only=%s, dev=%s).\nInstallation log: %s\n' "$config_only" "$dev" "$log_file"
+
+apt_install() {
+    # Set the frontend for this command only; never change system-wide debconf settings.
+    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y "$@"
+}
+check_apt_packages() {
+    local package policy candidate
+    local -a missing_packages=()
+    for package in "$@"; do
+        if ! policy=$(LC_ALL=C apt-cache policy "$package"); then
+            printf 'ERROR: APT package lookup failed for %s.\n' "$package" >&2
+            return 1
+        fi
+        candidate=$(awk '$1 == "Candidate:" { print $2; exit }' <<< "$policy")
+        if [[ -z "$candidate" || "$candidate" == '(none)' ]]; then
+            missing_packages+=("$package")
+        fi
+    done
+    if (( ${#missing_packages[@]} )); then
+        printf 'ERROR: Packages without an APT installation candidate:\n' >&2
+        printf '  %s\n' "${missing_packages[@]}" >&2
+        echo 'Check Ubuntu release, architecture and enabled APT repositories; installation of this package group was not attempted.' >&2
+        return 1
+    fi
+}
 copy_config() {
     local src=$1 dst=$2 rel
     mkdir -p -- "$(dirname -- "$dst")"
@@ -46,18 +108,30 @@ else
 fi
 echo "Configuration installed. Existing files backed up under $backup (if any)."
 if (( ! config_only )); then
-    sudo apt-get update
+    stage='sudo access'
+    if ! command -v sudo >/dev/null || ! sudo -v; then
+        echo 'ERROR: Sudo access is required to install Ubuntu packages. Use your normal Ubuntu account with sudo privileges, or use --config-only.' >&2
+        exit 1
+    fi
+    stage='APT source refresh'
+    sudo apt-get -o APT::Update::Error-Mode=any update
+    stage='APT package availability'
     mapfile -t packages < "$repo/linux/packages.txt"
-    sudo apt-get install -y "${packages[@]}"
+    check_apt_packages "${packages[@]}"
+    stage='core APT packages'
+    apt_install "${packages[@]}"
+    stage='fd compatibility link'
     if ! command -v fd >/dev/null && command -v fdfind >/dev/null && [[ ! -e "$HOME/.local/bin/fd" && ! -L "$HOME/.local/bin/fd" ]]; then
         ln -s "$(command -v fdfind)" "$HOME/.local/bin/fd"
     fi
+    stage='temporary download directory'
     tmp=$(mktemp -d)
-    trap 'rm -rf -- "$tmp"' EXIT
+    stage='Oh My Posh'
     if ! command -v oh-my-posh >/dev/null; then
         curl -fsSL https://ohmyposh.dev/install.sh -o "$tmp/omp.sh"
         bash "$tmp/omp.sh" -d "$HOME/.local/bin"
     fi
+    stage='architecture detection'
     arch=$(dpkg --print-architecture)
     case "$arch" in
         amd64) target=x86_64; fastfetch_arch=amd64 ;;
@@ -65,13 +139,16 @@ if (( ! config_only )); then
         *) target=''; fastfetch_arch=''; echo "WARNING: upstream binaries unavailable for $arch" >&2 ;;
     esac
     # Optional upstream packages: errors are reported without losing shell setup.
+    stage='optional Yazi'
     if [[ -n "$target" ]] && ! command -v yazi >/dev/null; then
         if curl -fsSL "https://github.com/sxyazi/yazi/releases/latest/download/yazi-$target-unknown-linux-gnu.zip" -o "$tmp/yazi.zip" && unzip -q "$tmp/yazi.zip" -d "$tmp/yazi" && install -m 755 "$tmp/yazi/yazi-$target-unknown-linux-gnu/"{yazi,ya} "$HOME/.local/bin/"; then :; else echo 'WARNING: Yazi install failed; see README.' >&2; fi
     fi
+    stage='optional Fastfetch'
     if [[ -n "$target" ]] && ! command -v fastfetch >/dev/null; then
-        if curl -fsSL "https://github.com/fastfetch-cli/fastfetch/releases/latest/download/fastfetch-linux-$fastfetch_arch.deb" -o "$tmp/fastfetch.deb" && sudo apt-get install -y "$tmp/fastfetch.deb"; then :; else echo 'WARNING: Fastfetch install failed; see README.' >&2; fi
+        if curl -fsSL "https://github.com/fastfetch-cli/fastfetch/releases/latest/download/fastfetch-linux-$fastfetch_arch.deb" -o "$tmp/fastfetch.deb" && apt_install "$tmp/fastfetch.deb"; then :; else echo 'WARNING: Fastfetch install failed; see README.' >&2; fi
     fi
     if (( dev )); then
+        stage='Grafana k6'
         if ! command -v k6 >/dev/null; then
             echo 'Installing Grafana k6...'
             curl -fsSL https://dl.k6.io/key.gpg -o "$tmp/k6-key.asc"
@@ -79,10 +156,12 @@ if (( ! config_only )); then
             sudo install -m 0644 "$tmp/k6.gpg" /usr/share/keyrings/k6-archive-keyring.gpg
             echo 'deb [signed-by=/usr/share/keyrings/k6-archive-keyring.gpg] https://dl.k6.io/deb stable main' > "$tmp/k6.list"
             sudo install -m 0644 "$tmp/k6.list" /etc/apt/sources.list.d/k6.list
-            sudo apt-get update
-            sudo apt-get install -y k6
+            sudo apt-get -o APT::Update::Error-Mode=any update
+            check_apt_packages k6
+            apt_install k6
         fi
 
+        stage='Betterleaks'
         # Install the standalone Betterleaks CLI for all WSL projects.
         if ! command -v betterleaks >/dev/null; then
             echo 'Installing Betterleaks...'
@@ -105,6 +184,7 @@ if (( ! config_only )); then
             install -m 755 "$tmp/betterleaks/betterleaks" "$HOME/.local/bin/betterleaks"
         fi
 
+        stage='NVM and Node.js LTS'
         # Pin the NVM installer; Node itself tracks the LTS line.
         if [[ ! -s "$HOME/.nvm/nvm.sh" ]]; then
             curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh -o "$tmp/nvm.sh"
@@ -118,6 +198,7 @@ if (( ! config_only )); then
         nvm alias default 'lts/*'
         set -u
 
+        stage='OpenCode'
         # Install OpenCode independently of Node/NVM; dotfiles manages PATH.
         if ! command -v opencode >/dev/null; then
             echo 'Installing OpenCode...'
@@ -125,6 +206,7 @@ if (( ! config_only )); then
             bash "$tmp/opencode.sh" --no-modify-path
         fi
 
+        stage='Postman CLI'
         # Install Postman CLI independently of Node/NVM; dotfiles manages PATH.
         if ! command -v postman >/dev/null; then
             echo 'Installing Postman CLI...'
@@ -135,6 +217,7 @@ if (( ! config_only )); then
         fi
     fi
 fi
+stage='tool validation'
 missing=0
 printf '\nTool validation (current PATH):\n'
 required_tools=(zsh git oh-my-posh fzf fd rg zoxide nvim eza python3 pdftoppm)
