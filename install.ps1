@@ -173,6 +173,80 @@ exit 0
         [Environment]::SetEnvironmentVariable('PSExecutionPolicyPreference', $previousPolicy, 'Process')
     }
 }
+function Get-WindowsFontStatus([string]$Family) {
+    # Probe from a fresh Windows PowerShell 5.1 process each time so WPF's
+    # per-process font collection can be refreshed after an installation.
+    $windowsPowerShell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $fontProbe = @'
+$ErrorActionPreference = 'Stop'
+$familyName = '__FAMILY_NAME__'
+try {
+    Add-Type -AssemblyName PresentationCore
+    $font = [System.Windows.Media.Fonts]::SystemFontFamilies |
+        Where-Object { $_.Source -eq $familyName } |
+        Select-Object -First 1
+    if (-not $font) {
+        Write-Output ('Font family not found: {0}' -f $familyName)
+        exit 2
+    }
+    # Check the regular typeface, rather than only a registry entry or font name.
+    # U+E0B0 is a Powerline separator included in Nerd Fonts.
+    $regular = $font.GetTypefaces() | Where-Object {
+        $_.Style -eq [System.Windows.FontStyles]::Normal -and
+        $_.Weight -eq [System.Windows.FontWeights]::Normal -and
+        $_.Stretch -eq [System.Windows.FontStretches]::Normal
+    }
+    foreach ($typeface in $regular) {
+        [System.Windows.Media.GlyphTypeface]$glyph = $null
+        if ($typeface.TryGetGlyphTypeface([ref]$glyph) -and $null -ne $glyph -and
+            $glyph.CharacterToGlyphMap.ContainsKey(0xE0B0)) {
+            Write-Output ('Font family and regular Nerd Font typeface available: {0}' -f $familyName)
+            exit 0
+        }
+    }
+    Write-Output ('Font family found, but regular Nerd Font typeface or Powerline glyph unavailable: {0}' -f $familyName)
+    exit 3
+} catch {
+    Write-Output ('Font probe error: {0}' -f $_.Exception.Message)
+    exit 1
+}
+'@
+    try {
+        $fontProbe = $fontProbe.Replace('__FAMILY_NAME__', $Family.Replace("'", "''"))
+        $encodedCommand = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($fontProbe))
+        Write-InstallLog "Checking Windows font family: $Family"
+        $code = Invoke-LoggedNative -Exe $windowsPowerShell -Arguments @('-NoProfile','-NonInteractive','-EncodedCommand',$encodedCommand) -Quiet
+        switch ($code) {
+            0 { return 'Available' }
+            2 { return 'Missing' }
+            3 { return 'Unusable' }
+            default { return 'Unknown' }
+        }
+    } catch {
+        Write-InstallLog "Font validation could not run for $Family : $($_.Exception.Message)"
+        return 'Unknown'
+    }
+}
+function Install-NerdFont([string]$Package, [string]$Family) {
+    $name = "Font $Package"
+    $validation = "$name validation"
+    $status = Get-WindowsFontStatus $Family
+    if ($status -eq 'Available') {
+        Report $name 'Skipped' "$Family already available"
+    } else {
+        Write-Host "Installing font $Package (initial validation: $status)"
+        Invoke-CheckedNative -Name $name -Exe 'oh-my-posh' -Arguments @('font','install',$Package) -Utf8Output
+        # Validate even if the install command failed; keep its result separate.
+        $status = Get-WindowsFontStatus $Family
+    }
+    if ($status -eq 'Available') {
+        Report $validation 'OK' "$Family detected; regular typeface and Powerline glyph available"
+    } else {
+        $detail = "$Family validation: $status. Restart Windows and verify the font in Windows Terminal or WezTerm; see log."
+        Report $validation 'Check' $detail
+        Write-Warning "$validation : $detail"
+    }
+}
 function Initialize-Winget {
     if (-not (Get-Command winget -CommandType Application -ErrorAction SilentlyContinue)) {
         Report 'WinGet readiness' 'Failed' 'Install or update Microsoft App Installer, reopen PowerShell, then rerun.'
@@ -284,9 +358,8 @@ if (-not $ConfigOnly) {
     if ($installNode) {
         Initialize-NodeLts
     }
-    foreach ($font in 'Meslo','JetBrainsMono') {
-        Invoke-CheckedNative -Name "Font $font" -Exe 'oh-my-posh' -Arguments @('font','install',$font) -Utf8Output
-    }
+    Install-NerdFont -Package 'Meslo' -Family 'MesloLGL Nerd Font'
+    Install-NerdFont -Package 'JetBrainsMono' -Family 'JetBrainsMono NF'
     $pwsh = Find-PowerShell7
     if ($pwsh) {
         foreach ($module in 'Terminal-Icons','PSFzf') {
