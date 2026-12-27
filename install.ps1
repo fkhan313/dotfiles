@@ -52,6 +52,24 @@ function Test-Administrator {
     $principal = [Security.Principal.WindowsPrincipal]::new($identity)
     return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 }
+function Initialize-ProjectDirectories {
+    # Create only missing directories under the intended Windows account.
+    # Never replace an existing path or modify files inside a project.
+    foreach ($relative in 'projects','projects\playwright','projects\k6','projects\devops','projects\postman') {
+        $path = Join-Path $HOME $relative
+        $name = "Directory: $relative"
+        try {
+            if (Test-Path -LiteralPath $path -PathType Container) {
+                Report $name 'Skipped' 'Directory already exists'
+            } elseif (Test-Path -LiteralPath $path) {
+                throw "Path exists but is not a directory: $path"
+            } else {
+                New-Item -ItemType Directory -Path $path -ErrorAction Stop | Out-Null
+                Report $name 'OK' $path
+            }
+        } catch { Report $name 'Failed' $_.Exception.Message }
+    }
+}
 function Update-SessionPath {
     $machine = [Environment]::GetEnvironmentVariable('Path', 'Machine')
     $user = [Environment]::GetEnvironmentVariable('Path', 'User')
@@ -321,6 +339,7 @@ if (-not $ConfigOnly) {
     }
     Report 'Administrator privileges' 'OK'
     if (-not (Initialize-Winget)) { exit (Complete-Setup) }
+    Initialize-ProjectDirectories
     $apps = @('Microsoft.PowerShell','Microsoft.WindowsTerminal','JanDeDobbeleer.OhMyPosh')
     if ($Fastfetch) { $apps += 'Fastfetch-cli.Fastfetch' }
     if (-not $SkipApps) {
