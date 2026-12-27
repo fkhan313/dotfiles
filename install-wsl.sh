@@ -108,6 +108,10 @@ else
 fi
 echo "Configuration installed. Existing files backed up under $backup (if any)."
 if (( ! config_only )); then
+    stage='project directories'
+    # mkdir -p preserves existing directories and project contents.
+    mkdir -p -- "$HOME/projects/"{playwright,k6,devops,postman}
+    printf 'Project directories ready under %s/projects (playwright, k6, devops, postman).\n' "$HOME"
     stage='sudo access'
     if ! command -v sudo >/dev/null || ! sudo -v; then
         echo 'ERROR: Sudo access is required to install Ubuntu packages. Use your normal Ubuntu account with sudo privileges, or use --config-only.' >&2
